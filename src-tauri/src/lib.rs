@@ -1,9 +1,12 @@
-use serde::Serialize;
-#[cfg(desktop)]
-use tauri::Manager;
+mod poc;
 
-#[derive(Debug, Serialize)]
+use serde::Serialize;
+use tauri::Manager;
+use ts_rs::TS;
+
+#[derive(Debug, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
+#[ts(export)]
 struct RuntimeInfo {
     product_name: &'static str,
     version: &'static str,
@@ -39,7 +42,15 @@ pub fn run() {
     }
 
     builder
-        .invoke_handler(tauri::generate_handler![runtime_info])
+        .setup(poc::setup)
+        .register_uri_scheme_protocol("jmimg", poc::image_protocol)
+        .invoke_handler(tauri::generate_handler![
+            runtime_info,
+            poc::refresh_catalog,
+            poc::poc_snapshot,
+            poc::start_download,
+            poc::cancel_download,
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

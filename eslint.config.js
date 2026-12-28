@@ -7,7 +7,13 @@ import globals from "globals";
 import tseslint from "typescript-eslint";
 
 export default defineConfig([
-  globalIgnores(["dist", "node_modules", "src-tauri/target", "src-tauri/gen"]),
+  globalIgnores([
+    "dist",
+    "node_modules",
+    "target",
+    "src-tauri/target",
+    "src-tauri/gen",
+  ]),
   {
     files: ["**/*.{ts,tsx}"],
     extends: [

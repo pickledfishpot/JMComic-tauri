@@ -1,11 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { RuntimeInfo } from "./generated/RuntimeInfo";
 
-export interface RuntimeInfo {
-  productName: string;
-  version: string;
-  platform: string;
-  desktop: boolean;
-}
+export type { RuntimeInfo } from "./generated/RuntimeInfo";
 
 export function getRuntimeInfo(): Promise<RuntimeInfo> {
   return invoke<RuntimeInfo>("runtime_info");

@@ -30,7 +30,8 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 
 - `src/`、`index.html`、`vite.config.ts`：React 前端与本地组件测试。
 - `src/platform/runtime.ts`：类型化 Tauri command adapter。
-- `src-tauri/src/`、`Cargo.toml`、`Cargo.lock`：Rust 入口、桌面插件和锁文件。
+- `Cargo.toml`、`Cargo.lock`、`crates/jmcomic-core/`：Rust workspace、锁文件和独立核心 crate。
+- `src-tauri/src/`：Tauri IPC、桌面插件、应用状态和平台适配。
 - `src-tauri/tauri.conf.json`：应用、构建和生产/开发 CSP 配置。
 - `src-tauri/capabilities/default.json`：仅保留 `core:default`。
 - `src-tauri/gen/apple/`：Tauri 生成的 iOS 工程。
@@ -55,6 +56,8 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 | React / React DOM | 19.3.1 |
 | TypeScript | 6.0.3 |
 | Vite | 8.4.6 |
+| `ts-rs` | 12.0.1 |
+| `rusqlite` | 0.44.0 |
 | Vitest | 5.1.2 |
 | ESLint | 10.17.0 |
 | Prettier | 3.10.3 |
@@ -85,8 +88,8 @@ pnpm quality
 
 当前结果：
 
-- React `App.test.tsx`：2 个测试通过，覆盖 command 成功和错误展示。
-- Rust `runtime_info_uses_crate_metadata`：1 个测试通过。
+- React `App.test.tsx`：4 个测试通过，覆盖 command 成功/错误、mock 目录与图片、类型化下载进度事件。
+- Rust workspace：13 个测试通过，其中 core 10 个、Tauri 3 个；包含 ts-rs 导出、SQLite 重开、原子下载、取消、schema 版本和路径逃逸检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -95,7 +98,11 @@ pnpm quality
 
 共同能力：
 
-- `runtime_info` 使用 serde 返回 camelCase 结构，React 以 `RuntimeInfo` TypeScript 类型调用。
+- `runtime_info` 使用 serde 返回 camelCase 结构，React 以 ts-rs 生成的 `RuntimeInfo` 类型调用。
+- `crates/jmcomic-core` 不依赖 Tauri，提供 mock Transport、目录、SQLite、图片和下载状态机。
+- `src/platform/generated/` 由 `cargo test --workspace` 自动生成，不手动编辑；`src/platform` 保留轻量 `invoke`/`listen` adapter。
+- `jmimg://localhost/<cover-id>` 通过 Rust core 流式返回 mock SVG，不经过 JSON/base64。
+- 下载任务由 Tauri 后台线程执行，core 负责 `.part`、原子替换、取消和持久化状态，事件类型由 ts-rs 生成。
 - 桌面依赖仅添加到 macOS、Windows、Linux target cfg；移动端不会被迫链接桌面插件。
 - single-instance 在其他插件之前注册，第二次启动时显示、取消最小化并聚焦已有 `main` 窗口。
 - window-state 与 single-instance 一起在 Builder 阶段注册，确保捕获窗口 ready 事件。
@@ -111,12 +118,14 @@ pnpm tauri build --debug --bundles app
 
 验证结果：
 
-- 桌面可执行文件和 `src-tauri/target/debug/bundle/macos/jmcomic-tauri.app` 构建成功。
+- 桌面可执行文件和 `target/debug/bundle/macos/jmcomic-tauri.app` 构建成功。
 - 第二次启动退出码为 `0`，运行中的实例数保持为 `1`。
 - `.app` 可启动并通过 AppleScript 正常退出。
 - `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
-- 尚未做完整 GUI 自动化、签名、公证或 DMG 安装验收。
+- `.app` 启动后已创建 `poc.sqlite`，`PRAGMA user_version` 为 `1`，并正常退出。
+- 当前未获得 macOS 辅助功能授权，未自动点击 WebView 按钮；目录、协议图片和下载事件仍需桌面 UI 冒烟。
+- 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：
 
@@ -205,5 +214,6 @@ pnpm tauri android init
 - 在 Windows 环境验证桌面构建、单实例、窗口状态、WebView2 和安装链。
 - 在工具链完整的设备上重新验证 Android/iOS 工程及启动。
 - 处理 CoreSimulator 版本不匹配和 iOS Development Team。
-- 选择 Rust/TypeScript 契约生成工具；当前 `RuntimeInfo` 为手动对齐的类型化 adapter，尚未声称自动生成。
-- 进入四端共同 PoC 前，再实现 mock upstream、SQLite、图片流和下载 event 的最小垂直链路。
+- 在 macOS/Windows 完成 PoC 的真实 WebView UI 冒烟，检查目录、图片显示、下载进度、取消和重启恢复。
+- 将当前桌面 mock PoC 扩展到 Android/iOS 后，再验收四端共同 PoC。
+- 后续真实业务实现继续复用 core 与 Transport 边界，不把上游协议写入 React 或 Tauri command。

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-JMComic-tauri：独立的 Windows、macOS、Android、iOS 客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。当前只有框架、工程质量和桌面基础能力，尚无 JM 业务实现。文档索引见 `docs/README.md`。
+JMComic-tauri：独立的 Windows、macOS、Android、iOS 客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。当前包含框架、工程质量、桌面基础能力和纯 mock 桌面 PoC，尚无真实 JM 业务实现。文档索引见 `docs/README.md`。
 
 ## 常用命令
 
@@ -44,9 +44,10 @@ React → src/platform 类型化 adapter → src-tauri → Rust core → platfor
 
 - `src/features/`：业务页面、组件和 hooks；当前尚未建立。
 - `src/platform/`：唯一 Tauri API 入口，组件不得散落调用 `invoke()`、`listen()`。
+- `src/platform/generated/`：由 ts-rs 在 Rust 测试时生成，不手动编辑。
 - `src/shared/`：无业务归属的通用组件、类型和工具。
 - `src-tauri`：窗口、生命周期、权限、IPC 和平台适配，不承载核心业务规则。
-- Rust core 必须能独立测试，不反向依赖 React 或 Tauri 类型。
+- `crates/jmcomic-core/`：独立 Rust core，必须能脱离 Tauri/WebView 测试，不反向依赖 React 或 Tauri 类型。
 - 网络传输、后台下载、安全存储、文件和生命周期通过平台端口注入，不要求所有平台共用同一个 HTTP 栈。
 - 上游漫画、章节、图片等 ID 一律使用字符串。
 - 大图片和文件不得通过 JSON IPC 整体 base64 传输，优先使用受控自定义协议流式返回。

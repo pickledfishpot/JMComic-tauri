@@ -87,7 +87,7 @@ src-tauri
 └── Transport / BackgroundTransport / SecureStore / FileStore 端口实现
           │ Rust 函数调用与平台 port 注入
           ▼
-jmcomic-core（Rust library）
+crates/jmcomic-core（Rust library）
 ├── upstream：JM 协议、登录、cookie、重试、上游路由
 ├── catalog：搜索、详情、章节
 ├── reader：阅读数据、跨章衔接、预取策略
@@ -138,7 +138,7 @@ React → src-tauri → jmcomic-core
 - 下载取消、暂停等操作以下载任务 ID 为句柄，不依赖页面局部状态。
 - 大图片和文件内容不得通过 JSON IPC 整体传输。
 
-具体类型生成器在四端共同 PoC 前选定；无论使用何种工具，本地质量门禁都必须检查生成结果与 Rust 契约一致。当前 `RuntimeInfo` 使用手动对齐的 TypeScript 类型，不视为自动生成已经完成。
+当前使用稳定版 ts-rs 在 `cargo test --workspace` 时生成 TypeScript 类型到 `src/platform/generated/`，生成文件不手动编辑。commands/events 的 `invoke`/`listen` 封装仍由 `src/platform` 维护，不引入 RC 版契约框架；本地质量门禁必须验证 Rust 类型导出和前端类型检查。
 
 ## 6. 图片与阅读器
 
