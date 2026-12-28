@@ -88,8 +88,8 @@ pnpm quality
 
 当前结果：
 
-- React `App.test.tsx`：4 个测试通过，覆盖 command 成功/错误、mock 目录与图片、类型化下载进度事件。
-- Rust workspace：13 个测试通过，其中 core 10 个、Tauri 3 个；包含 ts-rs 导出、SQLite 重开、原子下载、取消、schema 版本和路径逃逸检查。
+- React `App.test.tsx`：5 个测试通过，覆盖 command 成功/错误、mock 目录与图片、类型化下载进度事件、延迟与失败注入选项。
+- Rust workspace：15 个测试通过，其中 core 12 个、Tauri 3 个；包含 ts-rs 导出、SQLite 重开、原子下载、取消、失败注入、schema 版本和路径逃逸检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -124,7 +124,7 @@ pnpm tauri build --debug --bundles app
 - `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
 - `.app` 启动后已创建 `poc.sqlite`，`PRAGMA user_version` 为 `1`，并正常退出。
-- 当前未获得 macOS 辅助功能授权，未自动点击 WebView 按钮；目录、协议图片和下载事件仍需桌面 UI 冒烟。
+- macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
 - 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：
@@ -214,6 +214,6 @@ pnpm tauri android init
 - 在 Windows 环境验证桌面构建、单实例、窗口状态、WebView2 和安装链。
 - 在工具链完整的设备上重新验证 Android/iOS 工程及启动。
 - 处理 CoreSimulator 版本不匹配和 iOS Development Team。
-- 在 macOS/Windows 完成 PoC 的真实 WebView UI 冒烟，检查目录、图片显示、下载进度、取消和重启恢复。
+- 在 Windows 完成 PoC 的真实 WebView UI 冒烟，检查目录、图片显示、下载进度、取消和重启恢复；macOS 五项人工 UI 验收已通过。
 - 将当前桌面 mock PoC 扩展到 Android/iOS 后，再验收四端共同 PoC。
 - 后续真实业务实现继续复用 core 与 Transport 边界，不把上游协议写入 React 或 Tauri command。

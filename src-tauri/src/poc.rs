@@ -8,7 +8,8 @@ use std::{
 };
 
 use jmcomic_core::{
-    CatalogItem, CoreError, DownloadProgress, DownloadStatus, MockTransport, PocCore, PocSnapshot,
+    CatalogItem, CoreError, DownloadProgress, DownloadStatus, MockOptions, MockTransport, PocCore,
+    PocSnapshot,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -66,6 +67,7 @@ impl From<CoreError> for CommandError {
             CoreError::Cancelled => Self::new("cancelled", "下载已取消"),
             CoreError::InvalidId(_) => Self::new("invalid_id", "资源标识不合法"),
             CoreError::UnknownResource(_) => Self::new("not_found", "mock 资源不存在"),
+            CoreError::Transport(message) => Self::new("upstream", &message),
             CoreError::Database(_) | CoreError::Io(_) => Self::new("storage", "本地存储操作失败"),
             CoreError::UnsupportedSchema(_) => {
                 Self::new("unsupported_schema", "本地数据库版本不受支持")
@@ -97,9 +99,11 @@ pub fn poc_snapshot(state: State<'_, AppState>) -> Result<PocSnapshot, CommandEr
 #[tauri::command]
 pub fn start_download(
     asset_id: String,
+    options: MockOptions,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<String, CommandError> {
+    state.lock_core()?.set_mock_options(options);
     let task_id = Uuid::new_v4().to_string();
     let cancel_token = Arc::new(AtomicBool::new(false));
     state

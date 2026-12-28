@@ -69,8 +69,8 @@
 - 独立 core、mock Transport、SQLite schema v1、目录、测试图片和下载状态机已实现。
 - ts-rs 类型绑定、`jmimg` 自定义协议、React 目录/图片/下载进度/取消交互已接入。
 - core 已验证重开恢复、原子提交、取消保留 `.part`、schema 拒绝和路径逃逸。
-- macOS `.app` 已启动并创建真实 PoC 数据库；Windows 和移动端尚未验证。
-- 当前没有 WebView 按钮自动化授权，目录加载、协议图片和下载事件仍需桌面 UI 冒烟；不能仅凭 core 测试宣布四端共同 PoC 完成。
+- macOS `.app` 已启动并创建真实 PoC 数据库；目录图片、下载取消、正常完成、失败重试和重启恢复五项人工 UI 验收均通过。
+- Windows 和移动端尚未验证，不能仅凭 macOS 结果宣布四端共同 PoC 完成。
 
 此阶段只做最小垂直链路，提前暴露平台风险。
 

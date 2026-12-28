@@ -9,7 +9,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::{
     CoreError,
     model::{
-        CatalogItem, DownloadProgress, DownloadRecord, DownloadStatus, ImagePayload, PocSnapshot,
+        CatalogItem, DownloadProgress, DownloadRecord, DownloadStatus, ImagePayload, MockOptions,
+        PocSnapshot,
     },
     transport::{MockTransport, Transport},
 };
@@ -21,7 +22,11 @@ pub struct PocCore<T: Transport> {
 
 impl PocCore<MockTransport> {
     pub fn open_mock(database_path: &Path) -> Result<Self, CoreError> {
-        Self::with_transport(database_path, MockTransport)
+        Self::with_transport(database_path, MockTransport::default())
+    }
+
+    pub fn set_mock_options(&mut self, options: MockOptions) {
+        self.transport.set_options(options);
     }
 }
 
@@ -218,6 +223,7 @@ impl<T: Transport> PocCore<T> {
                 downloaded_bytes,
                 total_bytes,
             ));
+            std::thread::sleep(self.transport.chunk_delay());
         }
 
         file.sync_all()?;

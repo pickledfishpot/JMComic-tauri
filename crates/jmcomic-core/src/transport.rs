@@ -1,4 +1,6 @@
-use crate::CoreError;
+use std::time::Duration;
+
+use crate::{CoreError, MockOptions};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransportResponse {
@@ -7,13 +9,31 @@ pub struct TransportResponse {
 
 pub trait Transport: Send + Sync {
     fn get(&self, path: &str) -> Result<TransportResponse, CoreError>;
+
+    fn chunk_delay(&self) -> Duration {
+        Duration::ZERO
+    }
 }
 
 #[derive(Debug, Default)]
-pub struct MockTransport;
+pub struct MockTransport {
+    options: MockOptions,
+}
+
+impl MockTransport {
+    pub fn set_options(&mut self, options: MockOptions) {
+        self.options = options;
+    }
+}
 
 impl Transport for MockTransport {
     fn get(&self, path: &str) -> Result<TransportResponse, CoreError> {
+        if self.options.fail_download && path.starts_with("/download/") {
+            return Err(CoreError::Transport(
+                "mock download failure injected".to_owned(),
+            ));
+        }
+
         let body = match path {
             "/catalog/mock" => br#"{
                 "id": "mock-item",
@@ -35,5 +55,9 @@ impl Transport for MockTransport {
         };
 
         Ok(TransportResponse { body })
+    }
+
+    fn chunk_delay(&self) -> Duration {
+        Duration::from_millis(u64::from(self.options.delay_ms))
     }
 }

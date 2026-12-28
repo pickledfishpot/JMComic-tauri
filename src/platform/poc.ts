@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { CatalogItem } from "./generated/CatalogItem";
 import type { DownloadProgress } from "./generated/DownloadProgress";
+import type { MockOptions } from "./generated/MockOptions";
 import type { PocSnapshot } from "./generated/PocSnapshot";
 
 export const DOWNLOAD_EVENT = "poc-download-progress";
@@ -14,8 +15,11 @@ export function getPocSnapshot(): Promise<PocSnapshot> {
   return invoke<PocSnapshot>("poc_snapshot");
 }
 
-export function startDownload(assetId: string): Promise<string> {
-  return invoke<string>("start_download", { assetId });
+export function startDownload(
+  assetId: string,
+  options: MockOptions,
+): Promise<string> {
+  return invoke<string>("start_download", { assetId, options });
 }
 
 export function cancelDownload(taskId: string): Promise<void> {
@@ -34,4 +38,4 @@ export function mockImageUrl(coverId: string): string {
   return `jmimg://localhost/${encodeURIComponent(coverId)}`;
 }
 
-export type { CatalogItem, DownloadProgress, PocSnapshot };
+export type { CatalogItem, DownloadProgress, MockOptions, PocSnapshot };

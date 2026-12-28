@@ -36,6 +36,8 @@ function App() {
   const [progress, setProgress] = useState<DownloadProgress>();
   const [activeTask, setActiveTask] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [delayMs, setDelayMs] = useState(250);
+  const [failDownload, setFailDownload] = useState(false);
   const [error, setError] = useState<string>();
   const terminalTasks = useRef(new Set<string>());
 
@@ -114,7 +116,10 @@ function App() {
   async function handleStartDownload() {
     setError(undefined);
     try {
-      const taskId = await startDownload("mock-item");
+      const taskId = await startDownload("mock-item", {
+        delayMs,
+        failDownload,
+      });
       setProgress(undefined);
       if (!terminalTasks.current.has(taskId)) setActiveTask(taskId);
     } catch (reason) {
@@ -184,6 +189,34 @@ function App() {
           ) : (
             <p className="loading">目录尚未加载。</p>
           )}
+
+          <div className="mock-controls">
+            <label>
+              分片延迟
+              <select
+                value={delayMs}
+                onChange={(event) =>
+                  setDelayMs(Number(event.currentTarget.value))
+                }
+                disabled={Boolean(activeTask)}
+              >
+                <option value={0}>无延迟</option>
+                <option value={250}>250 ms</option>
+                <option value={1000}>1 秒</option>
+              </select>
+            </label>
+            <label className="checkbox-label">
+              <input
+                type="checkbox"
+                checked={failDownload}
+                onChange={(event) =>
+                  setFailDownload(event.currentTarget.checked)
+                }
+                disabled={Boolean(activeTask)}
+              />
+              注入下载失败
+            </label>
+          </div>
 
           <div className="actions">
             <button

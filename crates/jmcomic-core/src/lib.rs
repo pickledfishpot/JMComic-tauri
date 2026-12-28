@@ -4,7 +4,8 @@ mod transport;
 
 pub use core::PocCore;
 pub use model::{
-    CatalogItem, DownloadProgress, DownloadRecord, DownloadStatus, ImagePayload, PocSnapshot,
+    CatalogItem, DownloadProgress, DownloadRecord, DownloadStatus, ImagePayload, MockOptions,
+    PocSnapshot,
 };
 pub use transport::{MockTransport, Transport, TransportResponse};
 
@@ -12,6 +13,8 @@ pub use transport::{MockTransport, Transport, TransportResponse};
 pub enum CoreError {
     #[error("unknown mock resource: {0}")]
     UnknownResource(String),
+    #[error("transport error: {0}")]
+    Transport(String),
     #[error("invalid identifier: {0}")]
     InvalidId(String),
     #[error("invalid data: {0}")]
@@ -132,6 +135,31 @@ mod tests {
         let downloads = reopened.snapshot().unwrap().downloads;
         assert_eq!(downloads.len(), 1);
         assert_eq!(downloads[0].status, DownloadStatus::Cancelled);
+    }
+
+    #[test]
+    fn injected_failure_is_persisted() {
+        let temp = TempDir::new().unwrap();
+        let path = database_path(&temp);
+        let output = temp.path().join("downloads");
+        let mut core = PocCore::open_mock(&path).unwrap();
+        core.set_mock_options(MockOptions {
+            delay_ms: 0,
+            fail_download: true,
+        });
+
+        let error = core
+            .download("task-failure", "mock-item", &output, |_| {}, || false)
+            .unwrap_err();
+
+        assert!(matches!(error, CoreError::Transport(_)));
+        assert!(!output.join("mock-item.part").exists());
+        assert!(!output.join("mock-item.txt").exists());
+
+        let reopened = PocCore::open_mock(&path).unwrap();
+        let downloads = reopened.snapshot().unwrap().downloads;
+        assert_eq!(downloads.len(), 1);
+        assert_eq!(downloads[0].status, DownloadStatus::Failed);
     }
 
     #[test]

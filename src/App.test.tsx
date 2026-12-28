@@ -111,7 +111,10 @@ describe("App", () => {
 
     await user.click(await screen.findByRole("button", { name: "开始下载" }));
     await waitFor(() =>
-      expect(mockedStartDownload).toHaveBeenCalledWith("mock-item"),
+      expect(mockedStartDownload).toHaveBeenCalledWith("mock-item", {
+        delayMs: 250,
+        failDownload: false,
+      }),
     );
 
     act(() => {
@@ -137,5 +140,27 @@ describe("App", () => {
     });
     expect(screen.getByText("100%")).toBeInTheDocument();
     expect(screen.getByText("已完成")).toBeInTheDocument();
+  });
+
+  it("passes delay and failure injection options to Rust", async () => {
+    mockedGetPocSnapshot.mockResolvedValue({
+      catalog: [catalogItem],
+      downloads: [],
+    });
+    mockedStartDownload.mockResolvedValue("task-options");
+    const user = userEvent.setup();
+
+    render(<App />);
+
+    await user.selectOptions(await screen.findByLabelText("分片延迟"), "1000");
+    await user.click(screen.getByLabelText("注入下载失败"));
+    await user.click(screen.getByRole("button", { name: "开始下载" }));
+
+    await waitFor(() =>
+      expect(mockedStartDownload).toHaveBeenCalledWith("mock-item", {
+        delayMs: 1000,
+        failDownload: true,
+      }),
+    );
   });
 });
