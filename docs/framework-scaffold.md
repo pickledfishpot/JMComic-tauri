@@ -92,8 +92,8 @@ pnpm quality
 
 当前结果：
 
-- React：15 个测试通过，覆盖桌面导航、路由、错误边界、登录成功/失败、退出、会话恢复、command 错误和 PoC 交互。
-- Rust workspace：23 个测试通过，其中 core 20 个、Tauri 3 个；包含 ts-rs 导出、登录成功/失败、网络错误、失效会话清理、退出、SQLite、下载和路径安全检查。
+- React：17 个测试通过，覆盖桌面导航、目录搜索与错误、路由、登录会话、错误边界和 PoC 交互。
+- Rust workspace：28 个测试通过，其中 core 25 个、Tauri 3 个；包含 ts-rs 导出、目录查询、登录会话、SQLite、下载和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -130,6 +130,13 @@ pnpm quality
 - 前端只接收 `SessionView`，不读取 Cookie 或密码；`AuthGate` 保护现有应用路由。
 - mock 账号为 `demo` / `correct-password`，仅用于离线验收。
 - 登录、退出和 core 恢复测试已通过；Keychain 写入、重启恢复和删除也已通过 macOS 人工验收。
+
+目录与搜索：
+
+- `CatalogService` 通过独立 `CatalogTransport` 查询，不依赖 Tauri 或 React。
+- 当前使用离线 `MockCatalogTransport`，支持空查询、标题、作者、标签匹配和 50 字符上限校验。
+- 图库使用 TanStack Query 调用 `catalog_search`，展示封面、作者、字符串 ID、标签、空结果和结构化错误。
+- 目录 HTTP Transport 尚未接入；后续替换 Transport 不需要改变页面查询方式。
 
 macOS 已执行：
 

@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { searchCatalog } from "./platform/catalog";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
 import { getRuntimeInfo } from "./platform/runtime";
 import { getSession, login, logout } from "./platform/session";
@@ -19,6 +20,11 @@ vi.mock("./platform/poc", () => ({
   startDownload: vi.fn(),
 }));
 
+vi.mock("./platform/catalog", () => ({
+  searchCatalog: vi.fn(),
+  catalogKeys: { search: (query: string) => ["catalog", "search", query] },
+}));
+
 vi.mock("./platform/session", () => ({
   getSession: vi.fn(),
   login: vi.fn(),
@@ -32,6 +38,7 @@ const mockedOnDownloadProgress = vi.mocked(onDownloadProgress);
 const mockedGetSession = vi.mocked(getSession);
 const mockedLogin = vi.mocked(login);
 const mockedLogout = vi.mocked(logout);
+const mockedSearchCatalog = vi.mocked(searchCatalog);
 
 const authenticatedSession = {
   authenticated: true,
@@ -52,6 +59,7 @@ describe("desktop application", () => {
     mockedGetPocSnapshot.mockResolvedValue({ catalog: [], downloads: [] });
     mockedOnDownloadProgress.mockResolvedValue(vi.fn());
     mockedGetSession.mockResolvedValue(authenticatedSession);
+    mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
   });
 
   it("opens the library by default", async () => {
@@ -136,6 +144,39 @@ describe("desktop application", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "IPC unavailable",
+    );
+  });
+
+  it("searches the catalog through the core adapter", async () => {
+    mockedSearchCatalog.mockResolvedValue({
+      items: [
+        {
+          id: "100002",
+          title: "Tauri Field Guide",
+          author: "WebView Team",
+          coverId: "mock-cover",
+          tags: ["tauri"],
+        },
+      ],
+      total: 1,
+      query: "tauri",
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByLabelText("搜索目录"), "tauri");
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+
+    expect(await screen.findByText("Tauri Field Guide")).toBeInTheDocument();
+    expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri");
+  });
+
+  it("shows catalog errors in the library", async () => {
+    mockedSearchCatalog.mockRejectedValue(new Error("upstream failed"));
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "upstream failed",
     );
   });
 

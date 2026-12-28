@@ -392,6 +392,99 @@ button:disabled {
   color: #ffaaa5;
 }
 
+.catalog-search {
+  display: grid;
+  gap: 8px;
+}
+
+.catalog-search > label {
+  color: #a6acb9;
+  font-size: 14px;
+}
+
+.catalog-search > div {
+  display: flex;
+  gap: 8px;
+}
+
+.catalog-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 12px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 9px;
+  color: #e8eaf0;
+  background: #1c2028;
+}
+
+.catalog-search input:focus {
+  border-color: #91a7e8;
+  outline: none;
+}
+
+.catalog-total {
+  margin: 0;
+  color: #a6acb9;
+  font-size: 13px;
+}
+
+.catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 16px;
+}
+
+.catalog-card {
+  overflow: hidden;
+  border: 1px solid rgb(255 255 255 / 8%);
+  border-radius: 14px;
+  background: #1c2028;
+}
+
+.catalog-card > img {
+  width: 100%;
+  height: 190px;
+  object-fit: cover;
+  background: #191c24;
+}
+
+.catalog-card > div {
+  padding: 16px;
+}
+
+.catalog-card h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.catalog-card p {
+  margin: 8px 0 0;
+  color: #a6acb9;
+  font-size: 13px;
+}
+
+.catalog-card .catalog-id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.catalog-card ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-card li {
+  padding: 3px 7px;
+  border-radius: 999px;
+  color: #a6b8e8;
+  background: #293141;
+  font-size: 11px;
+}
+
 .login-page {
   display: grid;
   min-height: 100vh;

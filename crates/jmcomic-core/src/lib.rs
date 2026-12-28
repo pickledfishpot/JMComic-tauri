@@ -1,3 +1,4 @@
+pub mod catalog;
 mod core;
 mod model;
 pub mod session;

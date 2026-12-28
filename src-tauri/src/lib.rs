@@ -1,3 +1,4 @@
+mod catalog;
 mod error;
 mod poc;
 mod session;
@@ -55,6 +56,7 @@ pub fn run() {
             session::session_snapshot,
             session::login,
             session::logout,
+            catalog::catalog_search,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -146,6 +146,7 @@ React 按钮
 - 下载 event 由统一 Provider 订阅，终态自动失效快照查询，不散落到各页面。
 - 已建立登录页、认证路由守卫、登录成功/失败、退出和会话恢复流程；macOS 使用 Keychain，Windows 和移动端验证暂缓。
 - 当前会话使用 mock Transport，登录、重启恢复、退出和 Keychain 删除已通过 macOS 人工验收；真实上游尚未接入。
+- 图库已通过独立 `CatalogService` 接入离线目录搜索，支持标题、作者、标签、空结果和错误状态；目录 HTTP Transport 尚未接入。
 
 ### 工作内容
 
