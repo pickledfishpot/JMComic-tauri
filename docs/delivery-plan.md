@@ -144,7 +144,8 @@ React 按钮
 - 当前 PoC 独立为 `/dev/poc`，可用 `VITE_ENABLE_POC=false` 关闭入口和路由。
 - TanStack Query 管理 command 查询与变更，Zustand 仅管理侧栏折叠状态。
 - 下载 event 由统一 Provider 订阅，终态自动失效快照查询，不散落到各页面。
-- macOS 新导航构建通过；Windows 和移动端验证暂缓，正式业务页面尚未接入。
+- 已建立登录页、认证路由守卫、登录成功/失败、退出和会话恢复流程；macOS 使用 Keychain，Windows 和移动端验证暂缓。
+- 当前会话使用 mock Transport，登录、重启恢复、退出和 Keychain 删除已通过 macOS 人工验收；真实上游尚未接入。
 
 ### 工作内容
 

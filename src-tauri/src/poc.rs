@@ -11,10 +11,10 @@ use jmcomic_core::{
     CatalogItem, CoreError, DownloadProgress, DownloadStatus, MockOptions, MockTransport, PocCore,
     PocSnapshot,
 };
-use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use ts_rs::TS;
 use uuid::Uuid;
+
+use crate::error::CommandError;
 
 pub const DOWNLOAD_EVENT: &str = "poc-download-progress";
 
@@ -40,49 +40,11 @@ impl AppState {
     }
 }
 
-#[derive(Debug, Serialize, TS)]
-#[serde(rename_all = "camelCase")]
-#[ts(export)]
-pub struct CommandError {
-    pub code: String,
-    pub message: String,
-}
-
-impl CommandError {
-    fn new(code: &str, message: &str) -> Self {
-        Self {
-            code: code.to_owned(),
-            message: message.to_owned(),
-        }
-    }
-
-    fn state() -> Self {
-        Self::new("state_unavailable", "应用核心状态不可用")
-    }
-}
-
-impl From<CoreError> for CommandError {
-    fn from(error: CoreError) -> Self {
-        match error {
-            CoreError::Cancelled => Self::new("cancelled", "下载已取消"),
-            CoreError::InvalidId(_) => Self::new("invalid_id", "资源标识不合法"),
-            CoreError::UnknownResource(_) => Self::new("not_found", "mock 资源不存在"),
-            CoreError::Transport(message) => Self::new("upstream", &message),
-            CoreError::Database(_) | CoreError::Io(_) => Self::new("storage", "本地存储操作失败"),
-            CoreError::UnsupportedSchema(_) => {
-                Self::new("unsupported_schema", "本地数据库版本不受支持")
-            }
-            CoreError::InvalidData(_) | CoreError::Json(_) => {
-                Self::new("invalid_data", "mock 数据格式无效")
-            }
-        }
-    }
-}
-
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     let state = AppState::new(data_dir.join("poc.sqlite"), data_dir.join("downloads"))?;
     app.manage(state);
+    crate::session::setup(app);
     Ok(())
 }
 

@@ -1,4 +1,6 @@
+mod error;
 mod poc;
+mod session;
 
 use serde::Serialize;
 use tauri::Manager;
@@ -50,6 +52,9 @@ pub fn run() {
             poc::poc_snapshot,
             poc::start_download,
             poc::cancel_download,
+            session::session_snapshot,
+            session::login,
+            session::logout,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

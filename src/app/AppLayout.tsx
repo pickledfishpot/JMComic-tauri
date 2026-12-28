@@ -1,4 +1,7 @@
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { errorMessage } from "../platform/errors";
+import { logout, sessionKeys } from "../platform/session";
 import { AppErrorBoundary } from "./AppErrorBoundary";
 import { pocEnabled } from "./config";
 import { useUiStore } from "./useUiStore";
@@ -11,7 +14,16 @@ const navigation = [
 
 export function AppLayout() {
   const location = useLocation();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { navCollapsed, toggleNav } = useUiStore();
+  const logoutMutation = useMutation({
+    mutationFn: logout,
+    onSuccess: (session) => {
+      queryClient.setQueryData(sessionKeys.current, session);
+      navigate("/login", { replace: true });
+    },
+  });
 
   return (
     <div className={navCollapsed ? "desktop-app nav-collapsed" : "desktop-app"}>
@@ -39,14 +51,28 @@ export function AppLayout() {
           ) : null}
         </nav>
 
-        <button
-          type="button"
-          className="nav-toggle"
-          onClick={toggleNav}
-          aria-label={navCollapsed ? "展开导航" : "折叠导航"}
-        >
-          {navCollapsed ? "→" : "←"}
-        </button>
+        <div className="sidebar-footer">
+          {logoutMutation.error ? (
+            <p role="alert">{errorMessage(logoutMutation.error)}</p>
+          ) : null}
+          <button
+            type="button"
+            className="logout-button"
+            onClick={() => logoutMutation.mutate()}
+            disabled={logoutMutation.isPending}
+            title="退出登录"
+          >
+            {logoutMutation.isPending ? "退出中…" : "退出登录"}
+          </button>
+          <button
+            type="button"
+            className="nav-toggle"
+            onClick={toggleNav}
+            aria-label={navCollapsed ? "展开导航" : "折叠导航"}
+          >
+            {navCollapsed ? "→" : "←"}
+          </button>
+        </div>
       </aside>
 
       <main className="page-content">

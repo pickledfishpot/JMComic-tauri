@@ -43,7 +43,7 @@ React → src/platform 类型化 adapter → src-tauri → Rust core → platfor
 ```
 
 - `src/app/`：Providers、HashRouter、桌面布局、路由和错误边界。
-- `src/features/`：按图库、下载、设置和开发 PoC 拆分页面、组件和 hooks。
+- `src/features/`：按认证、图库、下载、设置和开发 PoC 拆分页面、组件和 hooks。
 - `src/platform/`：唯一 Tauri API 入口，组件不得散落调用 `invoke()`、`listen()`。
 - `src/platform/generated/`：由 ts-rs 在 Rust 测试时生成，不手动编辑。
 - `src/shared/`：无业务归属的通用组件、类型和工具。

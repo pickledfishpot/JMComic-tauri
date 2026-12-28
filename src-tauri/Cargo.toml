@@ -27,5 +27,6 @@ uuid = { version = "1.30.0", features = ["v4"] }
 
 
 [target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+keyring = "4.2.0"
 tauri-plugin-single-instance = "2.5.5"
 tauri-plugin-window-state = "2.5.1"

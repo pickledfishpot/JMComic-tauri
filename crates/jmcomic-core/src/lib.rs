@@ -1,5 +1,6 @@
 mod core;
 mod model;
+pub mod session;
 mod transport;
 
 pub use core::PocCore;
@@ -17,6 +18,14 @@ pub enum CoreError {
     Transport(String),
     #[error("invalid identifier: {0}")]
     InvalidId(String),
+    #[error("invalid input: {0}")]
+    InvalidInput(String),
+    #[error("invalid credentials")]
+    InvalidCredentials,
+    #[error("unauthorized")]
+    Unauthorized,
+    #[error("secure store error: {0}")]
+    SecureStore(String),
     #[error("invalid data: {0}")]
     InvalidData(String),
     #[error("unsupported database schema version: {0}")]

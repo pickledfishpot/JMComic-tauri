@@ -61,6 +61,7 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 | Zustand | 5.1.1 |
 | `ts-rs` | 12.0.1 |
 | `rusqlite` | 0.44.0 |
+| `keyring` | 4.2.0 |
 | Vitest | 5.1.2 |
 | ESLint | 10.17.0 |
 | Prettier | 3.10.3 |
@@ -91,8 +92,8 @@ pnpm quality
 
 当前结果：
 
-- React：11 个测试通过，覆盖桌面导航、路由、错误边界、command 成功/错误、mock 目录与图片、类型化下载进度事件、延迟与失败注入选项。
-- Rust workspace：15 个测试通过，其中 core 12 个、Tauri 3 个；包含 ts-rs 导出、SQLite 重开、原子下载、取消、失败注入、schema 版本和路径逃逸检查。
+- React：15 个测试通过，覆盖桌面导航、路由、错误边界、登录成功/失败、退出、会话恢复、command 错误和 PoC 交互。
+- Rust workspace：23 个测试通过，其中 core 20 个、Tauri 3 个；包含 ts-rs 导出、登录成功/失败、网络错误、失效会话清理、退出、SQLite、下载和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -120,6 +121,15 @@ pnpm quality
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
 - `DownloadEventsProvider` 统一订阅下载事件并失效快照查询；路由级错误边界隔离页面渲染错误。
 - 图库仍为正式业务占位，下载页读取 PoC 持久化任务，设置页显示运行时信息。
+
+登录与会话：
+
+- `SessionService` 在 core 中组合 `SessionTransport` 与 `SecureStore`，不依赖 Tauri 或 Keychain 类型。
+- 只有登录成功才写入会话；密码错误和网络失败不写 Cookie，失效会话恢复时清理秘密。
+- macOS 通过稳定版 `keyring` 使用 Keychain，service 为 `com.fish.jmcomic.tauri`，account 为 `jm-session`。
+- 前端只接收 `SessionView`，不读取 Cookie 或密码；`AuthGate` 保护现有应用路由。
+- mock 账号为 `demo` / `correct-password`，仅用于离线验收。
+- 登录、退出和 core 恢复测试已通过；Keychain 写入、重启恢复和删除也已通过 macOS 人工验收。
 
 macOS 已执行：
 

@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
 import { getRuntimeInfo } from "./platform/runtime";
+import { getSession, login, logout } from "./platform/session";
 
 vi.mock("./platform/runtime", () => ({
   getRuntimeInfo: vi.fn(),
@@ -18,9 +19,25 @@ vi.mock("./platform/poc", () => ({
   startDownload: vi.fn(),
 }));
 
+vi.mock("./platform/session", () => ({
+  getSession: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  sessionKeys: { current: ["session", "current"] },
+}));
+
 const mockedGetRuntimeInfo = vi.mocked(getRuntimeInfo);
 const mockedGetPocSnapshot = vi.mocked(getPocSnapshot);
 const mockedOnDownloadProgress = vi.mocked(onDownloadProgress);
+const mockedGetSession = vi.mocked(getSession);
+const mockedLogin = vi.mocked(login);
+const mockedLogout = vi.mocked(logout);
+
+const authenticatedSession = {
+  authenticated: true,
+  user: { id: "mock-user", username: "demo" },
+};
+const anonymousSession = { authenticated: false, user: null };
 
 describe("desktop application", () => {
   beforeEach(() => {
@@ -34,22 +51,25 @@ describe("desktop application", () => {
     });
     mockedGetPocSnapshot.mockResolvedValue({ catalog: [], downloads: [] });
     mockedOnDownloadProgress.mockResolvedValue(vi.fn());
+    mockedGetSession.mockResolvedValue(authenticatedSession);
   });
 
-  it("opens the library by default", () => {
+  it("opens the library by default", async () => {
     render(<App />);
 
     expect(
-      screen.getByRole("heading", { name: "本地图库" }),
+      await screen.findByRole("heading", { name: "本地图库" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "开发 PoC" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("link", { name: "开发 PoC" }),
+    ).toBeInTheDocument();
   });
 
   it("navigates to settings and loads runtime information", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("link", { name: "设置" }));
+    await user.click(await screen.findByRole("link", { name: "设置" }));
 
     expect(await screen.findByText("jmcomic-tauri")).toBeInTheDocument();
     expect(screen.getByText("0.1.0")).toBeInTheDocument();
@@ -72,7 +92,7 @@ describe("desktop application", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("link", { name: "下载" }));
+    await user.click(await screen.findByRole("link", { name: "下载" }));
 
     expect(await screen.findByText("task-1")).toBeInTheDocument();
     expect(screen.getByText("已完成")).toBeInTheDocument();
@@ -82,7 +102,7 @@ describe("desktop application", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("link", { name: "开发 PoC" }));
+    await user.click(await screen.findByRole("link", { name: "开发 PoC" }));
 
     expect(
       await screen.findByRole("heading", { name: "核心链路验证" }),
@@ -96,12 +116,12 @@ describe("desktop application", () => {
     const user = userEvent.setup();
     const { container } = render(<App />);
 
-    await user.click(screen.getByRole("button", { name: "折叠导航" }));
+    await user.click(await screen.findByRole("button", { name: "折叠导航" }));
     expect(container.querySelector(".desktop-app")).toHaveClass(
       "nav-collapsed",
     );
 
-    await user.click(screen.getByRole("button", { name: "展开导航" }));
+    await user.click(await screen.findByRole("button", { name: "展开导航" }));
     expect(container.querySelector(".desktop-app")).not.toHaveClass(
       "nav-collapsed",
     );
@@ -112,10 +132,70 @@ describe("desktop application", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.click(screen.getByRole("link", { name: "设置" }));
+    await user.click(await screen.findByRole("link", { name: "设置" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "IPC unavailable",
     );
+  });
+
+  it("redirects anonymous users to login", async () => {
+    mockedGetSession.mockResolvedValue(anonymousSession);
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "登录 JMComic" }),
+    ).toBeInTheDocument();
+  });
+
+  it("logs in and returns to the library", async () => {
+    mockedGetSession.mockResolvedValue(anonymousSession);
+    mockedLogin.mockResolvedValue(authenticatedSession);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByLabelText("用户名"), "demo");
+    await user.type(screen.getByLabelText("密码"), "correct-password");
+    await user.click(await screen.findByRole("button", { name: "登录" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "本地图库" }),
+    ).toBeInTheDocument();
+    expect(mockedLogin).toHaveBeenCalledWith({
+      username: "demo",
+      password: "correct-password",
+    });
+  });
+
+  it("keeps the user on login when credentials are rejected", async () => {
+    mockedGetSession.mockResolvedValue(anonymousSession);
+    mockedLogin.mockRejectedValue({ message: "用户名或密码错误" });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByLabelText("用户名"), "demo");
+    await user.type(screen.getByLabelText("密码"), "wrong-password");
+    await user.click(await screen.findByRole("button", { name: "登录" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "用户名或密码错误",
+    );
+    expect(
+      screen.getByRole("heading", { name: "登录 JMComic" }),
+    ).toBeInTheDocument();
+  });
+
+  it("logs out and returns to login", async () => {
+    mockedLogout.mockResolvedValue(anonymousSession);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "退出登录" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "登录 JMComic" }),
+    ).toBeInTheDocument();
+    expect(mockedLogout).toHaveBeenCalledOnce();
   });
 });
