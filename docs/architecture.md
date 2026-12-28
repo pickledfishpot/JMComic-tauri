@@ -24,7 +24,7 @@ JMComic-tauri 是独立的 Windows、macOS、Android、iOS 客户端，采用统
 
 - 使用正式发布的 Tauri v2，并锁定 Rust crate、CLI、JS API 和插件版本。
 - 不直接依赖 Tauri 开发分支或本地框架工作树。
-- Rust 工具链不得低于所选 Tauri 版本的 MSRV；在仓库中显式记录并交由 CI 验证。
+- Rust 工具链不得低于所选 Tauri 版本的 MSRV；在仓库中显式记录并由本地质量门禁验证。
 - 首期只支持 Windows、macOS、Android、iOS，插件引入前必须核对四端支持矩阵。
 
 ### 2.2 React + TypeScript
@@ -138,7 +138,7 @@ React → src-tauri → jmcomic-core
 - 下载取消、暂停等操作以下载任务 ID 为句柄，不依赖页面局部状态。
 - 大图片和文件内容不得通过 JSON IPC 整体传输。
 
-具体类型生成器在 scaffold 阶段选定；无论使用何种工具，CI 都必须检查生成结果与 Rust 契约一致。
+具体类型生成器在四端共同 PoC 前选定；无论使用何种工具，本地质量门禁都必须检查生成结果与 Rust 契约一致。当前 `RuntimeInfo` 使用手动对齐的 TypeScript 类型，不视为自动生成已经完成。
 
 ## 6. 图片与阅读器
 
@@ -213,7 +213,7 @@ queued → running → completed
 - 打开本地路径前做 canonicalize 和目录归属校验，防止符号链接逃逸。
 - 上游输入、下载文件名和归档路径均视为不可信数据。
 - 不使用通配 CORS 或开放 loopback 控制接口来替代权限设计。
-- 发布构建关闭不需要的调试能力，秘密不得进入仓库或 CI 日志。
+- 发布构建关闭不需要的调试能力，秘密不得进入仓库或构建日志。
 - Android 显式配置 backup/data extraction 规则；macOS/iOS 会话秘密进入 Keychain，不使用明文 UserDefaults。
 - 注册、登录和 Web 内容必须遵循统一代理与网络安全策略，不能存在未接线的旁路。
 

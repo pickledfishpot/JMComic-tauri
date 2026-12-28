@@ -2,15 +2,16 @@
 
 ## 1. 范围与结论
 
-2026-12-28 使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。本轮只验证框架，不包含 JM 协议、页面、存储、下载或其他业务实现；现有 `greet` 仅为官方模板示例。
+使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前只有框架、工程质量和桌面基础能力，不包含 JM 协议、业务页面、存储、下载或其他业务实现。
 
 当前结论：
 
-- 官方模板和依赖锁文件已建立，原有规划文档已保留。
-- macOS 主机上的桌面前端、Rust 编译、链接和官方示例进程启动冒烟通过，未生成安装包。
-- iOS Rust 目标检查和无签名调试 IPA 构建通过；模拟器受 CoreSimulator 版本不匹配阻断，真机签名和启动尚未验证。
-- Android SDK/NDK 尚不可用，未生成 Android 工程。
-- macOS 仅完成官方示例进程启动冒烟；Windows 尚未验证，Android 等待 SDK/NDK，iOS 尚未在模拟器或真机启动，四端阶段 0 尚未完成。
+- 官方 `greet` 和 opener 示例已移除，React 通过类型化 adapter 调用 Rust `runtime_info` command。
+- Node、pnpm、Rust 版本已在仓库固定，ESLint、Prettier、Vitest、Rust 测试和 Clippy 组成本地 `pnpm quality` 门禁。
+- macOS 调试构建、`.app` 打包、单实例和窗口状态保存通过；生产/开发 CSP 已配置，opener 权限已移除。
+- Windows 共用桌面代码已准备，但尚未在真实 Windows 环境编译或运行。
+- iOS Rust 目标检查和无签名调试 IPA 构建通过；模拟器和真机启动尚未验证。
+- Android SDK/NDK 暂不可用，未生成 Android 工程。
 
 ## 2. 初始化方式
 
@@ -25,68 +26,121 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
   --yes
 ```
 
-主要生成内容：
+主要工程内容：
 
-- `src/`、`index.html`、`vite.config.ts`：React 官方示例前端。
-- `src-tauri/src/`、`Cargo.toml`、`Cargo.lock`：Tauri Rust 入口和锁文件。
-- `src-tauri/tauri.conf.json`：应用与构建配置。
-- `src-tauri/capabilities/default.json`：默认能力配置。
-- `src-tauri/gen/apple/`：后续由 `tauri ios init` 生成的 iOS 工程。
+- `src/`、`index.html`、`vite.config.ts`：React 前端与本地组件测试。
+- `src/platform/runtime.ts`：类型化 Tauri command adapter。
+- `src-tauri/src/`、`Cargo.toml`、`Cargo.lock`：Rust 入口、桌面插件和锁文件。
+- `src-tauri/tauri.conf.json`：应用、构建和生产/开发 CSP 配置。
+- `src-tauri/capabilities/default.json`：仅保留 `core:default`。
+- `src-tauri/gen/apple/`：Tauri 生成的 iOS 工程。
 
-`com.fish.jmcomic.tauri` 只是模板 identifier，不代表已决定与旧 Android/iOS App 同身份升级。模板 `csp: null` 也不是生产安全基线，后续必须单独审查。
+`com.fish.jmcomic.tauri` 是当前模板 identifier，首个公开版本前仍需单独确认。应用身份、签名和备份规则属于发布边界，不在框架阶段临时承诺。
 
 ## 3. 实际版本
 
-以下版本来自锁文件和 2026-12-28 的 `pnpm tauri info`，不是最低兼容版本声明：
+以下版本来自当前锁文件和工具输出，不是最低兼容版本声明：
 
 | 组件 | 实际版本 |
 | --- | --- |
 | Node.js | 24.24.0 |
-| pnpm（项目目录内） | 12.6.0 |
+| pnpm | 12.6.0 |
 | rustup | 1.29.4 |
-| rustup stable Rust/Cargo | 1.101.0 |
+| Rust/Cargo | 1.101.0 |
 | Tauri CLI / Rust `tauri` | 2.13.1 |
 | `tauri-build` | 2.8.1 |
 | `@tauri-apps/api` | 2.13.0 |
-| `tauri-plugin-opener` | 2.7.3 |
+| `tauri-plugin-single-instance` | 2.5.5 |
+| `tauri-plugin-window-state` | 2.5.1 |
 | React / React DOM | 19.3.1 |
 | TypeScript | 6.0.3 |
 | Vite | 8.4.6 |
+| Vitest | 5.1.2 |
+| ESLint | 10.17.0 |
+| Prettier | 3.10.3 |
 
-当前只通过锁文件固定实际解析结果，尚未建立 Node、pnpm、Rust 的版本管理文件和 CI 版本门禁。Rustup 更新通过 rsproxy 直连完成，镜像环境仅用于该次命令，未写入持久配置。
+初始化优先采用当前最新稳定版。TypeScript `7.1.2` 虽已发布，但最新稳定 `typescript-eslint@8.77.0` 的 peer 范围为 `>=4.8.4 <6.1.0`，因此保留当前兼容的最新稳定 TypeScript `6.0.3`，没有忽略 peer 警告或使用 beta 依赖。
 
-## 4. 已执行验证
+版本固定方式：
 
-### 桌面前端与 Rust
+- `.nvmrc` 固定 Node.js，`packageManager` 固定 pnpm，`.npmrc` 启用 `engine-strict`。
+- `rust-toolchain.toml` 固定 Rust `1.101.0`、rustfmt 和 Clippy。
+- `pnpm-lock.yaml` 与 `Cargo.lock` 固定实际依赖解析结果。
+- Rustup 更新通过 rsproxy 直连完成；镜像环境仅用于该次命令，未写入持久配置。
+
+## 4. 本地质量门禁
 
 ```bash
-pnpm install
-PATH="$HOME/.cargo/bin:$PATH" pnpm tauri build --debug --no-bundle
-PATH="$HOME/.cargo/bin:$PATH" cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+pnpm quality
 ```
 
-结果：
+该命令依次执行：
 
-- TypeScript 检查和 Vite 生产构建通过，Vite 输出 `✓ built`。
-- Rust `dev` profile 编译和链接通过。
-- 生成可执行文件 `src-tauri/target/debug/jmcomic-tauri`。
-- Rust 模板格式检查通过。
-- 使用 `--no-bundle` 是因为本轮只验证框架编译，不验证分发、签名或安装。
-- 已启动 `src-tauri/target/debug/jmcomic-tauri`，确认官方示例进程保持运行后主动关闭；未做 GUI 自动化断言，本结果也不能替代 Windows 上的运行验收。
+1. Prettier 与 `cargo fmt --check`。
+2. ESLint。
+3. React 和 Vite/Vitest 配置的 TypeScript 检查。
+4. Vitest + Testing Library 组件测试。
+5. Rust 单元测试。
+6. `cargo clippy -- -D warnings`。
 
-### iOS
+当前结果：
+
+- React `App.test.tsx`：2 个测试通过，覆盖 command 成功和错误展示。
+- Rust `runtime_info_uses_crate_metadata`：1 个测试通过。
+- 格式、lint、类型检查和 Clippy 全部通过。
+- 按当前要求不配置 GitHub CI，质量检查在本地运行。
+- 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
+
+## 5. macOS/Windows 桌面框架
+
+共同能力：
+
+- `runtime_info` 使用 serde 返回 camelCase 结构，React 以 `RuntimeInfo` TypeScript 类型调用。
+- 桌面依赖仅添加到 macOS、Windows、Linux target cfg；移动端不会被迫链接桌面插件。
+- single-instance 在其他插件之前注册，第二次启动时显示、取消最小化并聚焦已有 `main` 窗口。
+- window-state 与 single-instance 一起在 Builder 阶段注册，确保捕获窗口 ready 事件。
+- CSP 限制默认来源、IPC、图片、样式、字体、对象、base URI 和 frame ancestors；开发 CSP 单独允许 Vite HMR WebSocket。
+- opener 插件及其 JS/Rust 依赖、capability 权限均已移除。
+
+macOS 已执行：
+
+```bash
+pnpm tauri build --debug --no-bundle
+pnpm tauri build --debug --bundles app
+```
+
+验证结果：
+
+- 桌面可执行文件和 `src-tauri/target/debug/bundle/macos/jmcomic-tauri.app` 构建成功。
+- 第二次启动退出码为 `0`，运行中的实例数保持为 `1`。
+- `.app` 可启动并通过 AppleScript 正常退出。
+- `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
+- 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
+- 尚未做完整 GUI 自动化、签名、公证或 DMG 安装验收。
+
+Windows 当前限制：
+
+- 单实例和窗口状态使用与 macOS 相同的桌面实现，但没有在 macOS 上交叉冒充 Windows 验证。
+- Windows 编译、启动、第二实例聚焦、窗口状态恢复、WebView2、NSIS 和实际安装仍需在 Windows 环境完成。
+
+## 6. iOS 初始化与验证
+
+当前环境：
+
+- Rust/Cargo 1.101.0，由 rustup 管理。
+- Xcode 27.3、iPhoneOS 27.3 SDK。
+- CocoaPods 1.17.0、XcodeGen、libimobiledevice。
+- Rust targets：`aarch64-apple-ios`、`aarch64-apple-ios-sim`、`x86_64-apple-ios`。
+
+初始化工程：
 
 ```bash
 pnpm tauri ios init
 ```
 
-命令成功，生成 `src-tauri/gen/apple/jmcomic-tauri.xcodeproj`、`Podfile`、`project.yml` 和相关资源。初始化时确认 CocoaPods 1.17.0、XcodeGen 和 libimobiledevice 可用，以下 Rust targets 已安装：
+工程位于 `src-tauri/gen/apple/`，包含 Xcode project、`Podfile`、`project.yml` 和应用资源。
 
-- `aarch64-apple-ios`
-- `aarch64-apple-ios-sim`
-- `x86_64-apple-ios`
-
-早期环境曾同时存在 Homebrew Rust 与 rustup 管理的 Rust，直接执行 Cargo 检查时出现 `error[E0463]: can't find crate for 'std'`。后续已卸载 Homebrew Rust，统一使用 rustup stable 1.101.0，并确认原 iOS targets 完整保留。最小程序当时已可使用 `aarch64-apple-ios` 标准库编译，但完整项目检查最初被尚未安装的 iOS SDK 阻断：
+检查 Rust iOS target：
 
 ```bash
 PATH="$HOME/.cargo/bin:$PATH" cargo check \
@@ -94,44 +148,23 @@ PATH="$HOME/.cargo/bin:$PATH" cargo check \
   --target aarch64-apple-ios
 ```
 
-关键原始错误：
-
-```text
-error: failed to run custom build command for `objc2-exception-helper v0.1.1`
-xcrun: error: SDK "iphoneos" cannot be located
-```
-
-`xcodebuild -version` 当时确认只有 Command Line Tools：
-
-```text
-xcode-select: error: tool 'xcodebuild' requires Xcode, but active developer directory '/Library/Developer/CommandLineTools' is a command line tools instance
-```
-
-Xcode 27.3 和 iPhoneOS 27.3 SDK 安装完成后，以下 Rust 全量检查通过：
-
-```bash
-PATH="$HOME/.cargo/bin:$PATH" cargo check \
-  --manifest-path src-tauri/Cargo.toml \
-  --target aarch64-apple-ios
-```
-
-直接执行 `pnpm tauri ios build --debug` 时，Xcode 报告未配置 Development Team：
-
-```text
-Signing for "jmcomic-tauri_iOS" requires a development team.
-```
-
-随后使用不签名模式验证框架构建：
+仅验证无签名框架构建：
 
 ```bash
 PATH="$HOME/.cargo/bin:$PATH" pnpm tauri ios build --debug --no-sign
 ```
 
-构建成功，产物为 `src-tauri/gen/apple/build/arm64/jmcomic-tauri.ipa`。该产物只用于编译验证，未签名，不能作为真机发布包。
+当前已生成 `src-tauri/gen/apple/build/arm64/jmcomic-tauri.ipa`，该产物只用于编译验证，不作为真机发布包。
 
-Xcode 同时报告本机 CoreSimulator `1215.2.0` 低于所需 `1215.3.0`，模拟器设备支持被禁用。因此目前尚未完成模拟器启动、签名真机构建或真机启动。
+正式调试或真机构建前，需要在 Xcode 的 Signing & Capabilities 中配置 Development Team，然后运行：
 
-### Android
+```bash
+pnpm tauri ios build --debug
+```
+
+当前尚未完成模拟器和真机启动验证。本机 CoreSimulator `1215.2.0` 低于 Xcode 要求的 `1215.3.0`；可在环境完整的开发设备上继续验证。桌面框架和插件发生变更后，也应重新执行 Rust 检查与 iOS 构建。
+
+## 7. Android 初始化状态
 
 已尝试：
 
@@ -145,21 +178,9 @@ pnpm tauri android init
 Android SDK not found at /Users/fish/Library/Android/sdk
 ```
 
-复查时 `~/Library/Android/sdk` 目录虽存在但为空，`ANDROID_HOME`、`ANDROID_NDK_HOME` 均未设置，也没有可用 NDK。`src-tauri/gen/android` 未生成，未进行 Gradle、模拟器或真机验证。
+当前不急于在本机补齐 Android 环境，可移到已有完整工具链的开发设备。`src-tauri/gen/android` 尚未生成，未进行 Gradle、模拟器或真机验证。
 
-## 5. 后续前置条件
-
-- Xcode 27.3 和 iPhoneOS 27.3 SDK 已可用，无签名调试构建已通过；后续需处理 CoreSimulator 版本不匹配以验证模拟器，并配置 Development Team 后验证签名和真机。
-- 安装 Android SDK、cmdline-tools、平台、build-tools 和 Tauri 所需 NDK，配置 `ANDROID_HOME`/`ANDROID_NDK_HOME` 后重新执行 `pnpm tauri android init`。
-- Rust 已统一由 rustup 管理，Homebrew Rust 已卸载；`~/.zshrc` 已将 `$HOME/.cargo/bin` 加入 `PATH`。rustup 1.29.4、stable Rust/Cargo 1.101.0、rustfmt、Clippy 和原有 iOS targets 均已验证。
-- 在 Windows 环境单独验证桌面调试启动，不能用 macOS 主机编译结果代替。
-- 后续再建立 lint、测试、CI、安全 CSP 和版本管理基线；这些不属于本次已完成的验证。
-
-## 6. Android 环境准备
-
-macOS 上优先安装 Android Studio，并通过 SDK Manager 安装最新稳定版 Android SDK Platform、Platform-Tools、Build-Tools、Command-line Tools 和 NDK (Side by side)。Java 优先使用 Android Studio 自带 JBR，不要求沿用系统当前的 Homebrew Java。
-
-Shell 环境可按实际安装版本配置：
+需要在本机准备时，优先安装 Android Studio，并通过 SDK Manager 安装最新稳定版 Android SDK Platform、Platform-Tools、Build-Tools、Command-line Tools 和 NDK (Side by side)。Java 使用 Android Studio 自带 JBR。
 
 ```bash
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -167,11 +188,7 @@ export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 export NDK_HOME="$ANDROID_HOME/ndk/<已安装版本>"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
-```
 
-Tauri 官方使用 `NDK_HOME` 指向带版本号的 NDK 目录。准备 Android Rust targets 后再初始化：
-
-```bash
 rustup target add \
   aarch64-linux-android \
   armv7-linux-androideabi \
@@ -181,4 +198,12 @@ rustup target add \
 pnpm tauri android init
 ```
 
-模拟器可在 Android Studio Device Manager 中创建；真机验证还需要启用开发者选项和 USB 调试。
+模拟器可在 Android Studio Device Manager 中创建；真机验证还需要开发者选项和 USB 调试。
+
+## 8. 当前待办
+
+- 在 Windows 环境验证桌面构建、单实例、窗口状态、WebView2 和安装链。
+- 在工具链完整的设备上重新验证 Android/iOS 工程及启动。
+- 处理 CoreSimulator 版本不匹配和 iOS Development Team。
+- 选择 Rust/TypeScript 契约生成工具；当前 `RuntimeInfo` 为手动对齐的类型化 adapter，尚未声称自动生成。
+- 进入四端共同 PoC 前，再实现 mock upstream、SQLite、图片流和下载 event 的最小垂直链路。
