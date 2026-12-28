@@ -138,6 +138,14 @@ React 按钮
 
 ## 6. 阶段 3：Windows 与 macOS 桌面产品化
 
+### 当前进展
+
+- 已建立 HashRouter 桌面导航、图库/下载/设置路由和路由级错误边界。
+- 当前 PoC 独立为 `/dev/poc`，可用 `VITE_ENABLE_POC=false` 关闭入口和路由。
+- TanStack Query 管理 command 查询与变更，Zustand 仅管理侧栏折叠状态。
+- 下载 event 由统一 Provider 订阅，终态自动失效快照查询，不散落到各页面。
+- macOS 新导航构建通过；Windows 和移动端验证暂缓，正式业务页面尚未接入。
+
 ### 工作内容
 
 共同桌面能力：

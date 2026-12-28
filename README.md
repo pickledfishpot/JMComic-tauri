@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面基础能力和纯 mock 桌面 PoC，尚无真实 JM 业务实现。独立 Rust core、ts-rs 类型绑定、SQLite、测试图片协议、下载事件和本地质量门禁已建立；macOS 调试构建、单实例、窗口状态及 PoC 五项人工 UI 验收已通过。iOS/Android 环境暂缓，Windows 尚未进行真实运行验收。
+当前包含四端框架、桌面应用装配和纯 mock 桌面 PoC，尚无真实 JM 业务实现。React Router、TanStack Query、Zustand、独立 Rust core、ts-rs 类型绑定、SQLite、测试图片协议和下载事件已建立；macOS 调试构建、单实例、窗口状态及 PoC 五项人工 UI 验收已通过。iOS/Android/Windows 环境验证暂缓。
 
 ## 环境版本
 

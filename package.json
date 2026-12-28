@@ -23,9 +23,12 @@
     "quality": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm clippy"
   },
   "dependencies": {
+    "@tanstack/react-query": "^5.108.11",
     "@tauri-apps/api": "^2",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.18.8",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

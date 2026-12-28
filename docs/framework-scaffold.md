@@ -56,6 +56,9 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 | React / React DOM | 19.3.1 |
 | TypeScript | 6.0.3 |
 | Vite | 8.4.6 |
+| React Router | 7.18.8 |
+| TanStack Query | 5.108.11 |
+| Zustand | 5.1.1 |
 | `ts-rs` | 12.0.1 |
 | `rusqlite` | 0.44.0 |
 | Vitest | 5.1.2 |
@@ -88,7 +91,7 @@ pnpm quality
 
 当前结果：
 
-- React `App.test.tsx`：5 个测试通过，覆盖 command 成功/错误、mock 目录与图片、类型化下载进度事件、延迟与失败注入选项。
+- React：11 个测试通过，覆盖桌面导航、路由、错误边界、command 成功/错误、mock 目录与图片、类型化下载进度事件、延迟与失败注入选项。
 - Rust workspace：15 个测试通过，其中 core 12 个、Tauri 3 个；包含 ts-rs 导出、SQLite 重开、原子下载、取消、失败注入、schema 版本和路径逃逸检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
@@ -108,6 +111,15 @@ pnpm quality
 - window-state 与 single-instance 一起在 Builder 阶段注册，确保捕获窗口 ready 事件。
 - CSP 限制默认来源、IPC、图片、样式、字体、对象、base URI 和 frame ancestors；开发 CSP 单独允许 Vite HMR WebSocket。
 - opener 插件及其 JS/Rust 依赖、capability 权限均已移除。
+
+桌面应用装配：
+
+- HashRouter 默认进入 `/library`，并提供 `/downloads`、`/settings` 和 `/dev/poc`。
+- `VITE_ENABLE_POC=false` 可关闭 PoC 导航入口和路由。
+- TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
+- Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
+- `DownloadEventsProvider` 统一订阅下载事件并失效快照查询；路由级错误边界隔离页面渲染错误。
+- 图库仍为正式业务占位，下载页读取 PoC 持久化任务，设置页显示运行时信息。
 
 macOS 已执行：
 
