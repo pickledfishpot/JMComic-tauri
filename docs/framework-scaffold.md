@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：37 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载提交与排队取消、收藏搜索与取消、下载与图库、阅读预取双并发、恢复目标 eager、阅读进度、最近阅读、错误状态和 PoC 交互。
-- Rust workspace：90 个测试通过，其中 core 84 个、Tauri 6 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v6 升级、下载 FIFO 与恢复、预取范围与全局并发、LRU 缓存、离线文件校验、阅读进度、收藏幂等与离线入口、登录会话和路径安全检查。
+- React：38 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载提交与排队取消、收藏搜索与取消、下载与图库、阅读预取双并发、恢复目标 eager、缓存占用与清理、阅读进度、最近阅读、错误状态和 PoC 交互。
+- Rust workspace：100 个测试通过，其中 core 92 个、Tauri 8 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v7 升级、下载 FIFO 与恢复、预取范围与全局并发、内存/磁盘 LRU、损坏与路径校验、清理竞态与隔离、阅读进度、收藏幂等、登录会话和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -123,7 +123,7 @@ pnpm quality
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
 - `DownloadEventsProvider` 统一订阅下载事件并失效快照查询；路由级错误边界隔离页面渲染错误。
-- 目录搜索页读取目录 mock 数据，下载页读取正式章节持久化任务，设置页显示运行时信息；PoC 任务仅出现在开发页面。
+- 目录搜索页读取目录 mock 数据，下载页读取正式章节持久化任务，设置页显示运行时信息和在线阅读缓存占用并支持清理；PoC 任务仅出现在开发页面。
 
 移动布局骨架：
 
@@ -157,12 +157,14 @@ pnpm quality
 - 当前仅有内存 `MockReaderTransport`，章节 ID 与目录 fixture 一致；HTTP ReaderTransport 和真实 JM 阅读页尚未接入。
 - 详情章节进入 `/reader/:chapterId`，页面以竖向图片展示页码，支持空图片、错误重试、返回详情和前后章导航；图片保留稳定宽高，非首屏原生懒加载，恢复进度目标页临时提升为 eager。
 - `reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成计划，React 最多启动两个预取 worker 并以章节代次忽略旧计划；Tauri 对计划内图片在途去重，以全局两个许可限制实际 Transport 并发，预取失败不打断可见阅读。
-- `ReaderImageCache` 默认最多 32 张、总计 32 MiB，按 LRU 淘汰并拒绝单张超限图片；在线 `reader-*` 的预取与 `jmimg` 直接读取共用缓存，`offline-*` 仍只读受控下载文件。
-- 不同 `reader-*` 图片 ID 由 `jmimg` 返回不同 SVG，验证多页图片不经过 JSON/base64；缩放、自动滚动、磁盘缓存和真实图片反分割尚未实现。
+- `ReaderImageCache` 默认最多 32 张、总计 32 MiB，按 LRU 淘汰并拒绝单张超限图片；`ReaderDiskCache` 使用应用缓存目录的 `reader-images` 和 `reader_image_cache` 索引，默认上限 256 MiB，记录大小、校验值和访问顺序，文件经唯一 `.part` 与原子重命名提交。
+- 在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，异步预取的磁盘操作进入阻塞任务池；读取校验 canonicalize、大小和校验值，损坏、缺文件和路径逃逸会失效并回源，`offline-*` 仍只读受控下载文件。
+- 设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示与清理缓存；清理代次和磁盘操作锁阻止旧 Transport 写回，只删除在线阅读缓存，不影响下载、离线、收藏或阅读进度。
+- 不同 `reader-*` 图片 ID 由 `jmimg` 返回不同 SVG，验证多页图片不经过 JSON/base64；磁盘格式当前仅接受非空 mock SVG，缩放、自动滚动和真实图片反分割尚未实现。
 
 正式多章节下载队列：
 
-- 共享 `poc.sqlite` 使用 schema v6，包含 `chapter_download_task`、`chapter_download_page`、漫画标题/作者元数据和持久化 `queue_order`；v1/v2/v5 可升级且保留既有数据，高版本 schema 拒绝启动。
+- 共享 `poc.sqlite` 使用 schema v7，包含 `chapter_download_task`、`chapter_download_page`、漫画标题/作者元数据、持久化 `queue_order` 和 `reader_image_cache` 索引；v1/v2/v5/v6 可升级且保留既有数据，高版本 schema 拒绝启动，连接设置 5 秒 `busy_timeout`。
 - `DownloadService` 以章节 ID 幂等创建任务，新任务与重试进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行下载，当前任务完成、取消或失败后自动推进队列，空章节不能创建任务；桌面 mock 每页延迟 1 秒，便于人工验收进度、排队位次和取消。
 - 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用 `.svg.part` 和原子重命名，不向 React 暴露本地路径。
 - 支持排队任务直接取消、运行任务取消、失败或取消后的显式重试、完整页断点、缺失文件重下，以及重命名后数据库未提交的对账；重启保留 queued 任务并自动恢复调度，仅将 running 中断标记为 failed。暂停和页内并发尚未实现。
@@ -204,11 +206,12 @@ pnpm tauri build --debug --bundles app
 - `.app` 可启动并通过 AppleScript 正常退出。
 - `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
-- `.app` 启动后已创建并升级 `poc.sqlite`，当前 `PRAGMA user_version` 为 `6`，`chapter_download_task` 包含 `queue_order`。
+- `.app` 启动后已创建并升级 `poc.sqlite`，当前 `PRAGMA user_version` 为 `7`，`chapter_download_task` 包含 `queue_order`，`reader_image_cache` 已创建；应用缓存目录包含独立 `reader-images`。
 - macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
 - 目录卡片进入详情、返回搜索、两组有序章节、空章节和窄窗口布局已通过 macOS 人工验收。
 - 多页阅读图片、页码、前后章导航、返回详情、空图片和窄窗口阅读布局已通过 macOS 人工验收。
 - 在线阅读快速滚动、前后章切换、非首页进度恢复，以及离线图片与导航回归已通过 macOS 人工验收；预取范围、双并发、代次隔离和 LRU 缓存具有 Rust 与 React 自动化覆盖。
+- 阅读缓存重启复用、设置页占用展示、清理后归零、在线缓存重建，以及下载、收藏、最近阅读和离线数据隔离已通过 macOS 人工验收。
 - 正式章节下载创建、进度展示、取消和断点重试已通过 macOS 人工验收；重启与文件对账具有 Rust 自动化覆盖。
 - 多章节连续提交、持久化排队位次、排队取消后重试、运行取消和完成后自动接续已通过 macOS 人工验收。
 - 本地图库搜索、离线多页图片、前后章导航、返回图库和元数据补齐已通过 macOS 人工验收。

@@ -72,6 +72,8 @@ pub fn run() {
             reader::reader_chapter,
             reader::reader_prefetch_plan,
             reader::prefetch_reader_image,
+            reader::reader_cache_usage,
+            reader::clear_reader_cache,
             downloads::chapter_downloads,
             downloads::download_chapter,
             downloads::cancel_chapter_download,

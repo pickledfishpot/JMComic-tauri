@@ -29,6 +29,8 @@ import {
   saveReadingProgress,
 } from "./platform/progress";
 import {
+  clearReaderCache,
+  getReaderCacheUsage,
   getReaderChapter,
   getReaderPrefetchPlan,
   prefetchReaderImage,
@@ -99,10 +101,15 @@ vi.mock("./platform/progress", () => ({
 }));
 
 vi.mock("./platform/reader", () => ({
+  clearReaderCache: vi.fn(),
+  getReaderCacheUsage: vi.fn(),
   getReaderChapter: vi.fn(),
   getReaderPrefetchPlan: vi.fn(),
   prefetchReaderImage: vi.fn(),
-  readerKeys: { chapter: (id: string) => ["reader", "chapter", id] },
+  readerKeys: {
+    chapter: (id: string) => ["reader", "chapter", id],
+    cacheUsage: ["reader", "cache", "usage"],
+  },
 }));
 
 vi.mock("./platform/session", () => ({
@@ -123,6 +130,8 @@ const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
 const mockedGetReaderChapter = vi.mocked(getReaderChapter);
 const mockedGetReaderPrefetchPlan = vi.mocked(getReaderPrefetchPlan);
 const mockedPrefetchReaderImage = vi.mocked(prefetchReaderImage);
+const mockedGetReaderCacheUsage = vi.mocked(getReaderCacheUsage);
+const mockedClearReaderCache = vi.mocked(clearReaderCache);
 const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
 const mockedDownloadChapter = vi.mocked(downloadChapter);
 const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
@@ -243,6 +252,16 @@ describe("desktop application", () => {
         Promise.resolve({ chapterId, generation, imageIds: [] }),
     );
     mockedPrefetchReaderImage.mockResolvedValue(true);
+    mockedGetReaderCacheUsage.mockResolvedValue({
+      imageCount: 0,
+      totalBytes: 0,
+      maxBytes: 268435456,
+    });
+    mockedClearReaderCache.mockResolvedValue({
+      imageCount: 0,
+      totalBytes: 0,
+      maxBytes: 268435456,
+    });
     mockedSearchOffline.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetOfflineChapter.mockResolvedValue(typedCommandsChapter);
     mockedGetFavorite.mockResolvedValue(null);
@@ -289,6 +308,28 @@ describe("desktop application", () => {
     expect(screen.getByText("0.1.0")).toBeInTheDocument();
     expect(screen.getByText("macos")).toBeInTheDocument();
     expect(mockedGetRuntimeInfo).toHaveBeenCalledOnce();
+  });
+
+  it("shows and clears only the online reader cache", async () => {
+    mockedGetReaderCacheUsage.mockResolvedValue({
+      imageCount: 3,
+      totalBytes: 2048,
+      maxBytes: 268435456,
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "设置" }));
+    expect(
+      await screen.findByText("共 3 张，2.0 KiB / 256.0 MiB"),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "清理阅读缓存" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "阅读缓存已清理，下载与离线数据未受影响。",
+    );
+    expect(screen.getByText("共 0 张，0 B / 256.0 MiB")).toBeInTheDocument();
+    expect(mockedClearReaderCache).toHaveBeenCalledOnce();
   });
 
   it("shows persisted chapter downloads in the downloads route", async () => {

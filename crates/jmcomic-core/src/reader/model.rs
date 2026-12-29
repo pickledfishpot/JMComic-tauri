@@ -34,3 +34,14 @@ pub struct ReaderPrefetchPlan {
     pub generation: u64,
     pub image_ids: Vec<String>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ReaderCacheUsage {
+    pub image_count: u32,
+    #[ts(type = "number")]
+    pub total_bytes: i64,
+    #[ts(type = "number")]
+    pub max_bytes: i64,
+}

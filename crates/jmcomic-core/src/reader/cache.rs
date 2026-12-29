@@ -38,6 +38,13 @@ impl ReaderImageCache {
         self.lock().entries.contains_key(image_id)
     }
 
+    pub fn clear(&self) {
+        let mut state = self.lock();
+        state.entries.clear();
+        state.lru.clear();
+        state.total_bytes = 0;
+    }
+
     pub fn insert(&self, image_id: &str, image: ImagePayload) {
         if image.bytes.len() > self.max_bytes || self.max_entries == 0 {
             return;

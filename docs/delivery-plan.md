@@ -66,7 +66,7 @@
 
 ### 当前进展
 
-- 独立 core、mock Transport、共享 SQLite schema v6、目录、测试图片和下载状态机已实现。
+- 独立 core、mock Transport、共享 SQLite schema v7、目录、测试图片和下载状态机已实现。
 - ts-rs 类型绑定、`jmimg` 自定义协议、React 目录/图片/下载进度/取消交互已接入。
 - core 已验证重开恢复、原子提交、取消保留 `.part`、schema 拒绝和路径逃逸。
 - macOS `.app` 已启动并创建真实 PoC 数据库；目录图片、下载取消、正常完成、失败重试和重启恢复五项人工 UI 验收均通过。
@@ -112,10 +112,10 @@ React 按钮
 
 - 目录模块已建立异步 `CatalogTransport`，内存 fixture 与 `HttpCatalogTransport` 均可通过同一 `CatalogService` 查询。
 - `CatalogDetail` 与 `ChapterSummary` 已建立，支持有序章节、空章节、未知 ID 和章节字符串 ID 校验；尚未包含真实 JM 详情字段。
-- `ReaderService` 与 `ReaderTransport` 已建立 mock 阅读数据，包含有序图片、空图片和前后章摘要；预取计划覆盖当前页、前向 8 页、后向 2 页和页码边界，`ReaderImageCache` 提供 32 张/32 MiB 的 LRU 内存缓存。Tauri 已限制最多 2 个实际预取请求并隔离过期代次；HTTP ReaderTransport、真实图片页和磁盘缓存尚未接入。
+- `ReaderService` 与 `ReaderTransport` 已建立 mock 阅读数据，包含有序图片、空图片和前后章摘要；预取计划覆盖当前页、前向 8 页、后向 2 页和页码边界，`ReaderImageCache` 提供 32 张/32 MiB 的 LRU 内存缓存，`ReaderDiskCache` 提供 256 MiB 持久化 LRU、校验与损坏恢复。Tauri 已限制最多 2 个实际预取请求、隔离过期代次并实现“内存 → 磁盘 → Transport”读取；HTTP ReaderTransport 和真实图片页尚未接入。
 - 本地 HTTP mock 契约已覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；测试 server 只在测试进程中运行。
 - Tauri 可通过 `JMCOMIC_CATALOG_BASE_URL` 选择本地 HTTP mock，未配置时保留内存 fixture；真实 JM 目录协议、认证和重试尚未接入。
-- `DownloadService` 已建立正式多章节下载队列与 schema v6，支持幂等创建、持久化 FIFO、单活动章节自动推进、排队/运行取消、失败重试到队尾、完整页断点、原子提交和文件/数据库对账；重启保留 queued 任务，仅将 running 中断标记为失败。暂停、页内并发和真实图片下载尚未接入。
+- `DownloadService` 已建立正式多章节下载队列与 schema v7，支持幂等创建、持久化 FIFO、单活动章节自动推进、排队/运行取消、失败重试到队尾、完整页断点、原子提交和文件/数据库对账；重启保留 queued 任务，仅将 running 中断标记为失败。暂停、页内并发和真实图片下载尚未接入。
 - `OfflineService` 不依赖 Transport，只展示清单与文件均完整的章节，支持漫画、作者和章节标题搜索、离线前后章导航及受控文件读取；任意文件夹扫描尚未提供。
 - `ReadingService` 已持久化阅读页码、漫画元数据和时间，在线/离线共用章节进度；最近阅读动态计算离线可用性，支持页码校验、重启恢复和失效文件降级。
 - `FavoriteService` 已实现本地收藏、元数据更新、创建时间保留、搜索与取消；离线入口动态指向完整下载章节，分组和云端收藏尚未接入。
@@ -162,6 +162,7 @@ React 按钮
 - 目录搜索页已通过独立 `CatalogService` 接入目录查询，支持标题、作者、标签、空结果和错误状态；可配置本地 HTTP mock，真实 JM 目录 Transport 尚未接入。
 - `/library/:id` 已接入详情、简介和有序章节，支持空章节与错误重试；目录卡片、返回搜索导航和 macOS 人工验收均已通过。
 - `/reader/:chapterId` 已接入竖向多页图片、页码、空图片、错误重试和前后章导航；懒加载、当前页预取、双并发和恢复目标 eager 的自动化测试，以及快速滚动、跨章、进度恢复和离线回归的 macOS 人工验收均已通过。
+- 设置页可展示在线阅读缓存占用并清理内存、磁盘索引和文件；清理代次防止旧预取写回，下载、收藏、进度和离线数据隔离具有自动化覆盖，缓存重启复用、清理、重建和离线隔离已通过 macOS 人工验收。
 - 详情页可连续提交多个章节下载，下载页展示持久化排队位次与正式任务进度，支持排队/运行取消、自动推进和断点重试；自动化测试，以及下载创建、多章节排队与自动接续、排队/运行取消和断点重试的 macOS 人工验收均已通过。
 - `/offline` 与 `/offline/:chapterId` 已接入本地图库搜索、完整文件校验、离线图片和前后章导航；自动化测试和 macOS 人工验收均已通过。
 - 阅读器支持可见页防抖保存、恢复定位和离开章节补写，`/history` 提供最近阅读与在线/离线续读；自动化测试和 macOS 人工验收均已通过。

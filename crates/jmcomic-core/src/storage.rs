@@ -1,10 +1,10 @@
-use std::{fs, path::Path};
+use std::{fs, path::Path, time::Duration};
 
 use rusqlite::Connection;
 
 use crate::CoreError;
 
-const SCHEMA_VERSION: u32 = 6;
+const SCHEMA_VERSION: u32 = 7;
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     if let Some(parent) = path.parent() {
@@ -12,6 +12,7 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     }
 
     let mut connection = Connection::open(path)?;
+    connection.busy_timeout(Duration::from_secs(5))?;
     connection.pragma_update(None, "foreign_keys", "ON")?;
     let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version > SCHEMA_VERSION {
@@ -69,6 +70,12 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                author TEXT NOT NULL,
                cover_id TEXT NOT NULL,
                created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS reader_image_cache (
+               image_id TEXT PRIMARY KEY,
+               byte_size INTEGER NOT NULL,
+               checksum TEXT NOT NULL,
+               access_order INTEGER NOT NULL
              );",
         )?;
         if version == 2 {
@@ -79,7 +86,7 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                    ADD COLUMN author TEXT NOT NULL DEFAULT '';",
             )?;
         }
-        if (2..SCHEMA_VERSION).contains(&version) {
+        if (2..6).contains(&version) {
             transaction.execute_batch(
                 "ALTER TABLE chapter_download_task
                    ADD COLUMN queue_order INTEGER NOT NULL DEFAULT 0;
@@ -131,6 +138,10 @@ mod tests {
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         assert_eq!(title, "Mock item");
+        let busy_timeout: i64 = connection
+            .query_row("PRAGMA busy_timeout", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(busy_timeout, 5000);
     }
 
     #[test]
@@ -217,5 +228,57 @@ mod tests {
         assert_eq!(queue_order[0].0, "chapter-b");
         assert_eq!(queue_order[1].0, "chapter-a");
         assert!(queue_order[0].1 < queue_order[1].1);
+    }
+
+    #[test]
+    fn schema_v6_preserves_queue_and_adds_reader_cache_index() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("poc.sqlite");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE chapter_download_task (
+                   task_id TEXT PRIMARY KEY,
+                   catalog_id TEXT NOT NULL,
+                   chapter_id TEXT NOT NULL UNIQUE,
+                   title TEXT NOT NULL,
+                   status TEXT NOT NULL,
+                   total_pages INTEGER NOT NULL,
+                   completed_pages INTEGER NOT NULL,
+                   catalog_title TEXT NOT NULL DEFAULT '',
+                   author TEXT NOT NULL DEFAULT '',
+                   queue_order INTEGER NOT NULL DEFAULT 0
+                 );
+                 INSERT INTO chapter_download_task VALUES (
+                   'chapter-a', 'catalog', 'chapter-a', 'A', 'queued', 1, 0,
+                   'Catalog', 'Author', 42
+                 );
+                 PRAGMA user_version = 6;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = open_database(&path).unwrap();
+
+        let version: u32 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        let queue_order: i64 = connection
+            .query_row(
+                "SELECT queue_order FROM chapter_download_task WHERE task_id = 'chapter-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        let cache_tables: i64 = connection
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'reader_image_cache'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(queue_order, 42);
+        assert_eq!(cache_tables, 1);
     }
 }

@@ -1,9 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ReaderChapter } from "./generated/ReaderChapter";
+import type { ReaderCacheUsage } from "./generated/ReaderCacheUsage";
 import type { ReaderPrefetchPlan } from "./generated/ReaderPrefetchPlan";
 
 export const readerKeys = {
   chapter: (id: string) => ["reader", "chapter", id] as const,
+  cacheUsage: ["reader", "cache", "usage"] as const,
 };
 
 export function getReaderChapter(id: string): Promise<ReaderChapter> {
@@ -34,6 +36,15 @@ export function prefetchReaderImage(
   });
 }
 
+export function getReaderCacheUsage(): Promise<ReaderCacheUsage> {
+  return invoke<ReaderCacheUsage>("reader_cache_usage");
+}
+
+export function clearReaderCache(): Promise<ReaderCacheUsage> {
+  return invoke<ReaderCacheUsage>("clear_reader_cache");
+}
+
 export type { ReaderChapter } from "./generated/ReaderChapter";
+export type { ReaderCacheUsage } from "./generated/ReaderCacheUsage";
 export type { ReaderPage } from "./generated/ReaderPage";
 export type { ReaderPrefetchPlan } from "./generated/ReaderPrefetchPlan";

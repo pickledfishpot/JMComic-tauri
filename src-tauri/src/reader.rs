@@ -1,13 +1,17 @@
 use std::{
     collections::{HashMap, HashSet},
-    sync::{Mutex, PoisonError},
+    path::PathBuf,
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU64, Ordering},
+    },
 };
 
 use jmcomic_core::{
     CoreError, ImagePayload,
     reader::{
-        MockReaderTransport, ReaderChapter, ReaderImageCache, ReaderPrefetchPlan, ReaderService,
-        mock_reader_image,
+        MockReaderTransport, ReaderCacheUsage, ReaderChapter, ReaderDiskCache, ReaderImageCache,
+        ReaderPrefetchPlan, ReaderService, mock_reader_image,
     },
 };
 use tauri::{AppHandle, Manager, State};
@@ -16,6 +20,7 @@ use tokio::sync::Semaphore;
 use crate::error::CommandError;
 
 pub type PlatformReaderService = ReaderService<MockReaderTransport>;
+const DISK_CACHE_MAX_BYTES: i64 = 256 * 1024 * 1024;
 
 struct PrefetchGeneration {
     generation: u64,
@@ -25,20 +30,34 @@ struct PrefetchGeneration {
 pub struct ReaderManager {
     service: PlatformReaderService,
     cache: ReaderImageCache,
+    disk: Arc<ReaderDiskCache>,
+    disk_operations: Arc<Mutex<()>>,
+    cache_epoch: Arc<AtomicU64>,
     generations: Mutex<HashMap<String, PrefetchGeneration>>,
     inflight: Mutex<HashSet<String>>,
     prefetch_slots: Semaphore,
 }
 
 impl ReaderManager {
-    fn new(transport: MockReaderTransport) -> Self {
-        Self {
+    fn new(
+        transport: MockReaderTransport,
+        database_path: PathBuf,
+        cache_dir: PathBuf,
+    ) -> Result<Self, CoreError> {
+        Ok(Self {
             service: ReaderService::new(transport),
             cache: ReaderImageCache::default(),
+            disk: Arc::new(ReaderDiskCache::new(
+                database_path,
+                cache_dir,
+                DISK_CACHE_MAX_BYTES,
+            )?),
+            disk_operations: Arc::new(Mutex::new(())),
+            cache_epoch: Arc::new(AtomicU64::new(0)),
             generations: Mutex::new(HashMap::new()),
             inflight: Mutex::new(HashSet::new()),
             prefetch_slots: Semaphore::new(2),
-        }
+        })
     }
 
     async fn plan(
@@ -100,6 +119,7 @@ impl ReaderManager {
         if self.cache.contains(image_id) {
             return Ok(true);
         }
+        let cache_epoch = self.cache_epoch.load(Ordering::SeqCst);
         {
             let mut inflight = self.inflight.lock().unwrap_or_else(PoisonError::into_inner);
             if !inflight.insert(image_id.to_owned()) {
@@ -110,16 +130,29 @@ impl ReaderManager {
             image_id,
             inflight: &self.inflight,
         };
-        let _permit = self
+        if let Some(image) = self.disk_get(image_id, cache_epoch).await? {
+            if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+                self.cache.insert(image_id, image);
+            }
+            return Ok(self.is_current(chapter_id, generation, image_id));
+        }
+
+        let permit = self
             .prefetch_slots
             .acquire()
             .await
             .map_err(|_| CoreError::InvalidData("阅读预取并发槽已关闭".into()))?;
-        if !self.is_current(chapter_id, generation, image_id) {
+        if !self.is_current(chapter_id, generation, image_id)
+            || self.cache_epoch.load(Ordering::SeqCst) != cache_epoch
+        {
             return Ok(false);
         }
         let image = self.service.image(image_id).await?;
-        self.cache.insert(image_id, image);
+        drop(permit);
+        self.disk_insert(image_id, &image, cache_epoch).await?;
+        if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+            self.cache.insert(image_id, image);
+        }
         Ok(self.is_current(chapter_id, generation, image_id))
     }
 
@@ -127,10 +160,112 @@ impl ReaderManager {
         if let Some(image) = self.cache.get(image_id) {
             return Ok(image);
         }
+        let cache_epoch = self.cache_epoch.load(Ordering::SeqCst);
+        if let Some(image) = self.disk_get_sync(image_id, cache_epoch)? {
+            if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+                self.cache.insert(image_id, image.clone());
+            }
+            return Ok(image);
+        }
         let image = mock_reader_image(image_id)
             .ok_or_else(|| CoreError::UnknownResource(format!("image {image_id}")))?;
-        self.cache.insert(image_id, image.clone());
+        self.disk_insert_sync(image_id, &image, cache_epoch)?;
+        if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+            self.cache.insert(image_id, image.clone());
+        }
         Ok(image)
+    }
+
+    async fn cache_usage(&self) -> Result<ReaderCacheUsage, CoreError> {
+        let disk = Arc::clone(&self.disk);
+        let operations = Arc::clone(&self.disk_operations);
+        spawn_cache_task(move || {
+            let _guard = lock(&operations);
+            disk.usage()
+        })
+        .await
+    }
+
+    async fn clear_cached_images(&self) -> Result<ReaderCacheUsage, CoreError> {
+        self.cache_epoch.fetch_add(1, Ordering::SeqCst);
+        self.generations
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.cache.clear();
+        let disk = Arc::clone(&self.disk);
+        let operations = Arc::clone(&self.disk_operations);
+        spawn_cache_task(move || {
+            let _guard = lock(&operations);
+            disk.clear()?;
+            disk.usage()
+        })
+        .await
+    }
+
+    async fn disk_get(
+        &self,
+        image_id: &str,
+        cache_epoch: u64,
+    ) -> Result<Option<ImagePayload>, CoreError> {
+        let disk = Arc::clone(&self.disk);
+        let operations = Arc::clone(&self.disk_operations);
+        let epoch = Arc::clone(&self.cache_epoch);
+        let image_id = image_id.to_owned();
+        spawn_cache_task(move || {
+            let _guard = lock(&operations);
+            if epoch.load(Ordering::SeqCst) != cache_epoch {
+                return Ok(None);
+            }
+            disk.get(&image_id)
+        })
+        .await
+    }
+
+    fn disk_get_sync(
+        &self,
+        image_id: &str,
+        cache_epoch: u64,
+    ) -> Result<Option<ImagePayload>, CoreError> {
+        let _guard = lock(&self.disk_operations);
+        if self.cache_epoch.load(Ordering::SeqCst) != cache_epoch {
+            return Ok(None);
+        }
+        self.disk.get(image_id)
+    }
+
+    async fn disk_insert(
+        &self,
+        image_id: &str,
+        image: &ImagePayload,
+        cache_epoch: u64,
+    ) -> Result<bool, CoreError> {
+        let disk = Arc::clone(&self.disk);
+        let operations = Arc::clone(&self.disk_operations);
+        let epoch = Arc::clone(&self.cache_epoch);
+        let image_id = image_id.to_owned();
+        let image = image.clone();
+        spawn_cache_task(move || {
+            let _guard = lock(&operations);
+            if epoch.load(Ordering::SeqCst) != cache_epoch {
+                return Ok(false);
+            }
+            disk.insert(&image_id, &image)
+        })
+        .await
+    }
+
+    fn disk_insert_sync(
+        &self,
+        image_id: &str,
+        image: &ImagePayload,
+        cache_epoch: u64,
+    ) -> Result<bool, CoreError> {
+        let _guard = lock(&self.disk_operations);
+        if self.cache_epoch.load(Ordering::SeqCst) != cache_epoch {
+            return Ok(false);
+        }
+        self.disk.insert(image_id, image)
     }
 }
 
@@ -148,8 +283,30 @@ impl Drop for InflightGuard<'_> {
     }
 }
 
-pub fn setup(app: &mut tauri::App) {
-    app.manage(ReaderManager::new(MockReaderTransport::default()));
+fn lock(mutex: &Mutex<()>) -> MutexGuard<'_, ()> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+async fn spawn_cache_task<T>(
+    task: impl FnOnce() -> Result<T, CoreError> + Send + 'static,
+) -> Result<T, CoreError>
+where
+    T: Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(task)
+        .await
+        .map_err(|_| CoreError::Transport("阅读缓存任务已中断".into()))?
+}
+
+pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let database_path = app.path().app_data_dir()?.join("poc.sqlite");
+    let cache_dir = app.path().app_cache_dir()?.join("reader-images");
+    app.manage(ReaderManager::new(
+        MockReaderTransport::default(),
+        database_path,
+        cache_dir,
+    )?);
+    Ok(())
 }
 
 pub fn image(app: &AppHandle, image_id: &str) -> Result<ImagePayload, CommandError> {
@@ -192,9 +349,34 @@ pub async fn prefetch_reader_image(
         .map_err(Into::into)
 }
 
+#[tauri::command]
+pub async fn reader_cache_usage(
+    state: State<'_, ReaderManager>,
+) -> Result<ReaderCacheUsage, CommandError> {
+    state.cache_usage().await.map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn clear_reader_cache(
+    state: State<'_, ReaderManager>,
+) -> Result<ReaderCacheUsage, CommandError> {
+    state.clear_cached_images().await.map_err(Into::into)
+}
+
 #[cfg(test)]
 mod tests {
+    use tempfile::TempDir;
+
     use super::*;
+
+    fn manager(temp: &TempDir, transport: MockReaderTransport) -> ReaderManager {
+        ReaderManager::new(
+            transport,
+            temp.path().join("poc.sqlite"),
+            temp.path().join("reader-cache"),
+        )
+        .unwrap()
+    }
 
     fn plan(generation: u64, image_ids: &[&str]) -> ReaderPrefetchPlan {
         ReaderPrefetchPlan {
@@ -206,7 +388,8 @@ mod tests {
 
     #[test]
     fn stale_generations_and_unplanned_images_are_rejected() {
-        let manager = ReaderManager::new(MockReaderTransport::default());
+        let temp = TempDir::new().unwrap();
+        let manager = manager(&temp, MockReaderTransport::default());
         let first = plan(1, &["reader-100002-chapter-001-page-001"]);
         assert!(manager.register_generation(&first));
         assert!(!manager.register_generation(&first));
@@ -232,8 +415,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn prefetch_populates_cache_and_direct_image_reads_reuse_it() {
-        let manager = ReaderManager::new(MockReaderTransport::default());
+    async fn prefetch_populates_disk_and_memory_for_direct_image_reads() {
+        let temp = TempDir::new().unwrap();
+        let manager = manager(&temp, MockReaderTransport::default());
         let image_id = "reader-100002-chapter-001-page-001";
         assert!(manager.register_generation(&plan(1, &[image_id])));
 
@@ -244,6 +428,7 @@ mod tests {
                 .unwrap()
         );
         assert!(manager.cache.contains(image_id));
+        assert_eq!(manager.disk.usage().unwrap().image_count, 1);
         assert!(
             manager
                 .prefetch("100002-chapter-001", 1, image_id)
@@ -262,10 +447,54 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn clear_invalidates_memory_disk_and_pending_generations() {
+        let temp = TempDir::new().unwrap();
+        let manager = manager(&temp, MockReaderTransport::default());
+        let image_id = "reader-100002-chapter-001-page-001";
+        assert!(manager.register_generation(&plan(1, &[image_id])));
+        manager
+            .prefetch("100002-chapter-001", 1, image_id)
+            .await
+            .unwrap();
+
+        let usage = manager.clear_cached_images().await.unwrap();
+
+        assert_eq!(usage.image_count, 0);
+        assert_eq!(usage.total_bytes, 0);
+        assert!(!manager.cache.contains(image_id));
+        assert!(manager.disk.get(image_id).unwrap().is_none());
+        assert!(!manager.is_current("100002-chapter-001", 1, image_id));
+    }
+
+    #[tokio::test]
+    async fn clear_prevents_delayed_transport_from_repopulating_cache() {
+        let temp = TempDir::new().unwrap();
+        let manager = manager(
+            &temp,
+            MockReaderTransport::with_delay(std::time::Duration::from_millis(50)),
+        );
+        let image_id = "reader-100002-chapter-001-page-001";
+        assert!(manager.register_generation(&plan(1, &[image_id])));
+
+        let (prefetched, cleared) =
+            tokio::join!(manager.prefetch("100002-chapter-001", 1, image_id), async {
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                manager.clear_cached_images().await
+            });
+
+        assert!(!prefetched.unwrap());
+        assert_eq!(cleared.unwrap().image_count, 0);
+        assert!(!manager.cache.contains(image_id));
+        assert_eq!(manager.disk.usage().unwrap().image_count, 0);
+    }
+
+    #[tokio::test]
     async fn prefetch_slots_limit_concurrent_transport_requests() {
-        let manager = ReaderManager::new(MockReaderTransport::with_delay(
-            std::time::Duration::from_millis(50),
-        ));
+        let temp = TempDir::new().unwrap();
+        let manager = manager(
+            &temp,
+            MockReaderTransport::with_delay(std::time::Duration::from_millis(50)),
+        );
         let image_ids = [
             "reader-100002-chapter-001-page-001",
             "reader-100002-chapter-001-page-002",
