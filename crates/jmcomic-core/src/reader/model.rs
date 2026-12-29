@@ -24,3 +24,13 @@ pub struct ReaderChapter {
     pub previous_chapter: Option<ChapterSummary>,
     pub next_chapter: Option<ChapterSummary>,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ReaderPrefetchPlan {
+    pub chapter_id: String,
+    #[ts(type = "number")]
+    pub generation: u64,
+    pub image_ids: Vec<String>,
+}

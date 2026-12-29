@@ -70,6 +70,8 @@ pub fn run() {
             catalog::catalog_search,
             catalog::catalog_detail,
             reader::reader_chapter,
+            reader::reader_prefetch_plan,
+            reader::prefetch_reader_image,
             downloads::chapter_downloads,
             downloads::download_chapter,
             downloads::cancel_chapter_download,

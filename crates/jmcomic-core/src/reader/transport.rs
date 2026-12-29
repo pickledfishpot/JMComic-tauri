@@ -76,7 +76,7 @@ impl ReaderTransport for MockReaderTransport {
     }
 }
 
-pub(crate) fn mock_reader_image(id: &str) -> Option<ImagePayload> {
+pub fn mock_reader_image(id: &str) -> Option<ImagePayload> {
     let image_id = id.strip_prefix("reader-")?;
     let (_, page) = image_id.rsplit_once("-page-")?;
     let page = page.parse::<u32>().ok()?;

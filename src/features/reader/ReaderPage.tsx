@@ -5,6 +5,7 @@ import { getOfflineChapter, offlineKeys } from "../../platform/offline";
 import { mockImageUrl } from "../../platform/poc";
 import { getReaderChapter, readerKeys } from "../../platform/reader";
 import { useReadingProgress } from "./useReadingProgress";
+import { useReaderPrefetch } from "./useReaderPrefetch";
 
 export function ReaderPage({ offline = false }: { offline?: boolean }) {
   const params = useParams();
@@ -24,8 +25,15 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
       offline ? getOfflineChapter(chapterId) : getReaderChapter(chapterId),
     enabled: Boolean(chapterId),
   });
-  const { setPageElement, notifyPageLoaded, progressError, saveError } =
-    useReadingProgress(chapter);
+  const {
+    setPageElement,
+    notifyPageLoaded,
+    currentPage,
+    restorePageId,
+    progressError,
+    saveError,
+  } = useReadingProgress(chapter);
+  useReaderPrefetch(chapter, currentPage, offline);
 
   return (
     <div className="page-stack reader-page">
@@ -94,7 +102,13 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
                   <img
                     src={mockImageUrl(page.imageId)}
                     alt={`${chapter.title} 第 ${index + 1} 页`}
-                    loading={index === 0 ? "eager" : "lazy"}
+                    width={720}
+                    height={960}
+                    loading={
+                      index === 0 || page.id === restorePageId
+                        ? "eager"
+                        : "lazy"
+                    }
                     decoding="async"
                     onLoad={() => notifyPageLoaded(page.id)}
                     onError={() => notifyPageLoaded(page.id)}

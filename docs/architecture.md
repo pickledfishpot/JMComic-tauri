@@ -157,7 +157,9 @@ React → src-tauri → jmcomic-core
 - 分割公式、条带布局、动图检测和缓存键进入 Rust core；位图降采样/OOM 策略通过 `ImageDecoder` 或经过验证的 Rust 实现提供。
 - 缓存键必须包含 scramble ID 和解码宽度档位；缓存可重建，不能与下载正式产物混用。
 
-当前 `ReaderService` 通过独立 `ReaderTransport` 返回有序 `ReaderPage` 和前后章摘要，mock 图片继续经 `jmimg` 协议生成，不经过 JSON/base64。当前阅读 Transport 仅有内存实现，HTTP、反分割、缓存、预取和真实图片解码仍未接入。
+当前 `ReaderService` 通过独立 `ReaderTransport` 返回有序 `ReaderPage` 和前后章摘要，mock 图片继续经 `jmimg` 协议生成，不经过 JSON/base64。`reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成有序计划；React 使用章节代次忽略过期计划，Tauri 校验计划内图片、对同一图片在途去重，并以全局两个许可限制实际 Transport 并发，跨代次也不会突破上限。
+
+当前 `ReaderImageCache` 默认最多保存 32 张且总字节不超过 32 MiB，按 LRU 淘汰，单张超限不缓存。在线 `reader-*` 的预取与 `jmimg` 直接读取共用该内存缓存；`offline-*` 仍只读取受控下载文件。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager，避免定位等待图片与懒加载相互等待。HTTP ReaderTransport、反分割、磁盘缓存和真实图片解码仍未接入。
 
 当前 `ReadingService` 按章节幂等保存页码、漫画元数据和 Unix 毫秒时间戳，在线与离线共用进度。React 使用 IntersectionObserver 选择最前可见页，250ms 防抖写入，恢复时只定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写；保存失败不打断阅读。最近阅读最多返回 20 条，并重新校验离线文件完整性决定续读路由。
 

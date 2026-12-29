@@ -1,10 +1,12 @@
+mod cache;
 mod model;
 mod service;
 mod transport;
 
-pub use model::{ReaderChapter, ReaderPage};
+pub use cache::ReaderImageCache;
+pub use model::{ReaderChapter, ReaderPage, ReaderPrefetchPlan};
 pub use service::ReaderService;
-pub(crate) use transport::mock_reader_image;
+pub use transport::mock_reader_image;
 pub use transport::{MockReaderTransport, ReaderTransport};
 
 #[cfg(test)]
@@ -49,6 +51,58 @@ mod tests {
 
         assert!(chapter.pages.is_empty());
         assert_eq!(chapter.previous_chapter.unwrap().id, "100001-chapter-002");
+    }
+
+    #[test]
+    fn prefetch_plan_prioritizes_current_forward_and_backward_pages() {
+        let chapter = ReaderChapter {
+            id: "chapter".into(),
+            catalog_id: "catalog".into(),
+            catalog_title: "Catalog".into(),
+            author: "Author".into(),
+            title: "Chapter".into(),
+            pages: (1..=15)
+                .map(|page| ReaderPage {
+                    id: format!("page-{page}"),
+                    image_id: format!("image-{page}"),
+                })
+                .collect(),
+            previous_chapter: None,
+            next_chapter: None,
+        };
+
+        let image_ids = super::service::image_ids_for_prefetch(&chapter, 5).unwrap();
+
+        let expected: Vec<String> = [5, 6, 7, 8, 9, 10, 11, 12, 13, 4, 3]
+            .map(|page| format!("image-{page}"))
+            .into_iter()
+            .collect();
+        assert_eq!(image_ids, expected);
+        assert_eq!(
+            super::service::image_ids_for_prefetch(&chapter, 15).unwrap(),
+            vec!["image-15", "image-14", "image-13"]
+        );
+    }
+
+    #[tokio::test]
+    async fn prefetch_plan_validates_page_bounds_and_preserves_generation() {
+        let service = ReaderService::new(MockReaderTransport::default());
+
+        let plan = service
+            .prefetch_plan("100002-chapter-001", 1, 42)
+            .await
+            .unwrap();
+        assert_eq!(plan.generation, 42);
+        assert_eq!(plan.image_ids.len(), 3);
+        assert_eq!(plan.image_ids[0], "reader-100002-chapter-001-page-001");
+
+        for page in [0, 4] {
+            let error = service
+                .prefetch_plan("100002-chapter-001", page, 43)
+                .await
+                .unwrap_err();
+            assert!(matches!(error, CoreError::InvalidInput(_)));
+        }
     }
 
     #[tokio::test]

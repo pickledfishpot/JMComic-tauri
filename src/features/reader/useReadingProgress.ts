@@ -25,6 +25,11 @@ export function useReadingProgress(chapter: ReaderChapter | undefined) {
   const latestPage = useRef(1);
   const lastSavedPage = useRef(1);
   const [saveErrorFor, setSaveErrorFor] = useState<string>();
+  const [view, setView] = useState<{
+    chapterId: string;
+    currentPage: number;
+    restorePageId?: string;
+  }>({ chapterId: "", currentPage: 1 });
 
   const setPageElement = useCallback(
     (pageId: string, node: HTMLElement | null) => {
@@ -46,7 +51,10 @@ export function useReadingProgress(chapter: ReaderChapter | undefined) {
   const notifyPageLoaded = useCallback(
     (pageId: string) => {
       if (pendingRestore.current !== pageId) return;
-      if (restorePage(pageId)) pendingRestore.current = undefined;
+      if (restorePage(pageId)) {
+        pendingRestore.current = undefined;
+        setView((current) => ({ ...current, restorePageId: undefined }));
+      }
     },
     [restorePage],
   );
@@ -58,9 +66,14 @@ export function useReadingProgress(chapter: ReaderChapter | undefined) {
       savedProgress?.chapterId === chapter.id ? savedProgress.pageIndex : 1;
     latestPage.current = pageIndex;
     lastSavedPage.current = pageIndex;
+    const page = chapter.pages[pageIndex - 1];
+    setView({
+      chapterId: chapter.id,
+      currentPage: pageIndex,
+      restorePageId: pageIndex > 1 ? page?.id : undefined,
+    });
     if (pageIndex <= 1) return;
 
-    const page = chapter.pages[pageIndex - 1];
     if (!page) return;
     pendingRestore.current = page.id;
     const timer = window.setTimeout(() => notifyPageLoaded(page.id), 0);
@@ -100,6 +113,11 @@ export function useReadingProgress(chapter: ReaderChapter | undefined) {
     };
     const scheduleSave = (pageIndex: number) => {
       latestPage.current = pageIndex;
+      setView((current) =>
+        current.chapterId === chapter.id && current.currentPage === pageIndex
+          ? current
+          : { ...current, chapterId: chapter.id, currentPage: pageIndex },
+      );
       if (saveTimer !== undefined) window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(() => persist(pageIndex), 250);
     };
@@ -134,6 +152,9 @@ export function useReadingProgress(chapter: ReaderChapter | undefined) {
   return {
     setPageElement,
     notifyPageLoaded,
+    currentPage: view.chapterId === chapter?.id ? view.currentPage : 1,
+    restorePageId:
+      view.chapterId === chapter?.id ? view.restorePageId : undefined,
     progressError,
     saveError: saveErrorFor !== undefined && saveErrorFor === chapter?.id,
   };

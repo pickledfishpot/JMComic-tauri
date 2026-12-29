@@ -28,7 +28,11 @@ import {
   getRecentReading,
   saveReadingProgress,
 } from "./platform/progress";
-import { getReaderChapter } from "./platform/reader";
+import {
+  getReaderChapter,
+  getReaderPrefetchPlan,
+  prefetchReaderImage,
+} from "./platform/reader";
 import { getRuntimeInfo } from "./platform/runtime";
 import { getSession, login, logout } from "./platform/session";
 
@@ -96,6 +100,8 @@ vi.mock("./platform/progress", () => ({
 
 vi.mock("./platform/reader", () => ({
   getReaderChapter: vi.fn(),
+  getReaderPrefetchPlan: vi.fn(),
+  prefetchReaderImage: vi.fn(),
   readerKeys: { chapter: (id: string) => ["reader", "chapter", id] },
 }));
 
@@ -115,6 +121,8 @@ const mockedLogout = vi.mocked(logout);
 const mockedSearchCatalog = vi.mocked(searchCatalog);
 const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
 const mockedGetReaderChapter = vi.mocked(getReaderChapter);
+const mockedGetReaderPrefetchPlan = vi.mocked(getReaderPrefetchPlan);
+const mockedPrefetchReaderImage = vi.mocked(prefetchReaderImage);
 const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
 const mockedDownloadChapter = vi.mocked(downloadChapter);
 const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
@@ -230,6 +238,11 @@ describe("desktop application", () => {
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
+    mockedGetReaderPrefetchPlan.mockImplementation(
+      (chapterId, _currentPage, generation) =>
+        Promise.resolve({ chapterId, generation, imageIds: [] }),
+    );
+    mockedPrefetchReaderImage.mockResolvedValue(true);
     mockedSearchOffline.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetOfflineChapter.mockResolvedValue(typedCommandsChapter);
     mockedGetFavorite.mockResolvedValue(null);
@@ -632,6 +645,60 @@ describe("desktop application", () => {
     expect(mockedGetReaderChapter).toHaveBeenCalledWith("100002-chapter-002");
   });
 
+  it("limits online prefetch to two concurrent image requests", async () => {
+    window.location.hash = "#/reader/100002-chapter-001";
+    const pages = [1, 2, 3, 4].map((page) => ({
+      id: `100002-chapter-001-page-00${page}`,
+      imageId: `reader-100002-chapter-001-page-00${page}`,
+    }));
+    mockedGetReaderChapter.mockResolvedValue({
+      ...typedCommandsChapter,
+      pages,
+    });
+    mockedGetReaderPrefetchPlan.mockResolvedValue({
+      chapterId: "100002-chapter-001",
+      generation: 1,
+      imageIds: pages.slice(0, 3).map((page) => page.imageId),
+    });
+    const resolvers = new Map<string, () => void>();
+    mockedPrefetchReaderImage.mockImplementation(
+      (_chapterId, _generation, imageId) =>
+        new Promise<boolean>((resolve) => {
+          resolvers.set(imageId, () => resolve(true));
+        }),
+    );
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockedPrefetchReaderImage).toHaveBeenCalledTimes(2),
+    );
+    expect(mockedPrefetchReaderImage).not.toHaveBeenCalledWith(
+      "100002-chapter-001",
+      1,
+      pages[2].imageId,
+    );
+
+    await act(async () => {
+      resolvers.get(pages[0].imageId)?.();
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(mockedPrefetchReaderImage).toHaveBeenCalledTimes(3),
+    );
+    expect(mockedPrefetchReaderImage).toHaveBeenLastCalledWith(
+      "100002-chapter-001",
+      1,
+      pages[2].imageId,
+    );
+    await act(async () => {
+      for (const resolve of resolvers.values()) resolve();
+      await Promise.resolve();
+    });
+  });
+
   it("shows an empty reader state for a chapter without pages", async () => {
     window.location.hash = "#/reader/100001-chapter-003";
     mockedGetReaderChapter.mockResolvedValue({
@@ -715,6 +782,7 @@ describe("desktop application", () => {
     ).toBeInTheDocument();
     expect(mockedGetOfflineChapter).toHaveBeenCalledWith("100002-chapter-002");
     expect(mockedGetReaderChapter).not.toHaveBeenCalled();
+    expect(mockedGetReaderPrefetchPlan).not.toHaveBeenCalled();
   });
 
   it("shows an empty offline library", async () => {
@@ -767,7 +835,15 @@ describe("desktop application", () => {
     expect(
       await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
     ).toBeInTheDocument();
-    fireEvent.load(screen.getByRole("img", { name: "Typed commands 第 2 页" }));
+    const restoredImage = screen.getByRole("img", {
+      name: "Typed commands 第 2 页",
+    });
+    await waitFor(() =>
+      expect(restoredImage).toHaveAttribute("loading", "eager"),
+    );
+    expect(restoredImage).toHaveAttribute("width", "720");
+    expect(restoredImage).toHaveAttribute("height", "960");
+    fireEvent.load(restoredImage);
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
 
     const firstPage = document.querySelector('[data-page-index="1"]');
