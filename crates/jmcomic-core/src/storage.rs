@@ -4,7 +4,7 @@ use rusqlite::Connection;
 
 use crate::CoreError;
 
-const SCHEMA_VERSION: u32 = 3;
+const SCHEMA_VERSION: u32 = 4;
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     if let Some(parent) = path.parent() {
@@ -51,6 +51,16 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                status TEXT NOT NULL,
                PRIMARY KEY (task_id, page_id),
                FOREIGN KEY (task_id) REFERENCES chapter_download_task(task_id) ON DELETE CASCADE
+             );
+             CREATE TABLE IF NOT EXISTS reading_progress (
+               chapter_id TEXT PRIMARY KEY,
+               catalog_id TEXT NOT NULL,
+               catalog_title TEXT NOT NULL,
+               author TEXT NOT NULL,
+               title TEXT NOT NULL,
+               page_index INTEGER NOT NULL,
+               page_count INTEGER NOT NULL,
+               updated_at INTEGER NOT NULL
              );",
         )?;
         if version == 2 {

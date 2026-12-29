@@ -3,6 +3,7 @@ mod core;
 pub mod download;
 mod model;
 pub mod offline;
+pub mod progress;
 pub mod reader;
 pub mod session;
 mod storage;
@@ -198,15 +199,15 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let path = database_path(&temp);
         let connection = rusqlite::Connection::open(&path).unwrap();
-        connection.pragma_update(None, "user_version", 4).unwrap();
+        connection.pragma_update(None, "user_version", 5).unwrap();
         drop(connection);
 
         let error = match PocCore::open_mock(&path) {
-            Ok(_) => panic!("schema v4 must be rejected"),
+            Ok(_) => panic!("schema v5 must be rejected"),
             Err(error) => error,
         };
 
-        assert!(matches!(error, CoreError::UnsupportedSchema(4)));
+        assert!(matches!(error, CoreError::UnsupportedSchema(5)));
     }
 
     #[test]

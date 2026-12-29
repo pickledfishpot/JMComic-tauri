@@ -3,6 +3,7 @@ import { AuthGate } from "../features/auth/AuthGate";
 import { LoginPage } from "../features/auth/LoginPage";
 import { PocPage } from "../features/dev/PocPage";
 import { DownloadsPage } from "../features/downloads/DownloadsPage";
+import { HistoryPage } from "../features/history/HistoryPage";
 import { DetailPage } from "../features/library/DetailPage";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { OfflinePage } from "../features/offline/OfflinePage";
@@ -24,6 +25,7 @@ export function AppRoutes() {
           <Route path="offline" element={<OfflinePage />} />
           <Route path="offline/:chapterId" element={<ReaderPage offline />} />
           <Route path="downloads" element={<DownloadsPage />} />
+          <Route path="history" element={<HistoryPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {pocEnabled ? <Route path="dev/poc" element={<PocPage />} /> : null}
           <Route path="*" element={<Navigate to="/library" replace />} />

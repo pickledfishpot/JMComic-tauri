@@ -318,6 +318,24 @@ button:disabled {
   font-size: 12px;
 }
 
+.history-row {
+  align-items: center;
+}
+
+.continue-link {
+  flex: 0 0 auto;
+  padding: 8px 12px;
+  border-radius: 9px;
+  color: #e8eaf0;
+  background: #293141;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.continue-link:hover {
+  background: #35415a;
+}
+
 .status-badge {
   flex: 0 0 auto;
   padding: 5px 9px;

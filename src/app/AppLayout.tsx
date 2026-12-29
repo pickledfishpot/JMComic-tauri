@@ -10,6 +10,7 @@ const navigation = [
   { to: "/library", label: "目录搜索" },
   { to: "/offline", label: "本地图库" },
   { to: "/downloads", label: "下载" },
+  { to: "/history", label: "最近阅读" },
   { to: "/settings", label: "设置" },
 ];
 

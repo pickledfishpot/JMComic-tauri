@@ -1,6 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { getCatalogDetail, searchCatalog } from "./platform/catalog";
 import {
@@ -11,6 +17,11 @@ import {
 } from "./platform/downloads";
 import { getOfflineChapter, searchOffline } from "./platform/offline";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
+import {
+  getReadingProgress,
+  getRecentReading,
+  saveReadingProgress,
+} from "./platform/progress";
 import { getReaderChapter } from "./platform/reader";
 import { getRuntimeInfo } from "./platform/runtime";
 import { getSession, login, logout } from "./platform/session";
@@ -54,6 +65,16 @@ vi.mock("./platform/downloads", () => ({
   chapterDownloadKeys: { snapshot: ["chapter-downloads", "snapshot"] },
 }));
 
+vi.mock("./platform/progress", () => ({
+  getReadingProgress: vi.fn(),
+  getRecentReading: vi.fn(),
+  saveReadingProgress: vi.fn(),
+  readingKeys: {
+    current: (id: string) => ["reading", "progress", id],
+    recent: ["reading", "recent"],
+  },
+}));
+
 vi.mock("./platform/reader", () => ({
   getReaderChapter: vi.fn(),
   readerKeys: { chapter: (id: string) => ["reader", "chapter", id] },
@@ -81,6 +102,9 @@ const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
 const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
 const mockedSearchOffline = vi.mocked(searchOffline);
 const mockedGetOfflineChapter = vi.mocked(getOfflineChapter);
+const mockedGetReadingProgress = vi.mocked(getReadingProgress);
+const mockedGetRecentReading = vi.mocked(getRecentReading);
+const mockedSaveReadingProgress = vi.mocked(saveReadingProgress);
 
 const authenticatedSession = {
   authenticated: true,
@@ -143,8 +167,23 @@ const completedDownloadTask = {
   totalPages: 3,
   completedPages: 3,
 };
+const readingProgress = {
+  chapterId: "100002-chapter-001",
+  catalogId: "100002",
+  catalogTitle: "Tauri Field Guide",
+  author: "WebView Team",
+  title: "Typed commands",
+  pageIndex: 2,
+  pageCount: 2,
+  updatedAt: 100,
+  offlineAvailable: true,
+};
 
 describe("desktop application", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     window.location.hash = "";
     vi.resetAllMocks();
@@ -162,6 +201,15 @@ describe("desktop application", () => {
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
     mockedSearchOffline.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetOfflineChapter.mockResolvedValue(typedCommandsChapter);
+    mockedGetReadingProgress.mockResolvedValue(null);
+    mockedGetRecentReading.mockResolvedValue([]);
+    mockedSaveReadingProgress.mockImplementation((input) =>
+      Promise.resolve({
+        ...input,
+        updatedAt: 100,
+        offlineAvailable: false,
+      }),
+    );
     mockedGetChapterDownloads.mockResolvedValue([]);
     mockedOnChapterDownloadProgress.mockResolvedValue(vi.fn());
     mockedDownloadChapter.mockResolvedValue({
@@ -553,6 +601,68 @@ describe("desktop application", () => {
       await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
     ).toBeInTheDocument();
     expect(mockedGetOfflineChapter).toHaveBeenCalledTimes(2);
+    expect(mockedGetReaderChapter).not.toHaveBeenCalled();
+  });
+
+  it("restores reading progress and saves a newly visible page", async () => {
+    window.location.hash = "#/reader/100002-chapter-001";
+    mockedGetReadingProgress.mockResolvedValue(readingProgress);
+    let trigger: ((entries: IntersectionObserverEntry[]) => void) | undefined;
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        constructor(callback: IntersectionObserverCallback) {
+          trigger = (entries) => callback(entries, {} as IntersectionObserver);
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const scrollIntoView = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = scrollIntoView;
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    fireEvent.load(screen.getByRole("img", { name: "Typed commands 第 2 页" }));
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
+
+    const firstPage = document.querySelector('[data-page-index="1"]');
+    expect(firstPage).not.toBeNull();
+    act(() => {
+      trigger?.([
+        {
+          target: firstPage,
+          isIntersecting: true,
+        } as IntersectionObserverEntry,
+      ]);
+    });
+
+    await waitFor(() =>
+      expect(mockedSaveReadingProgress).toHaveBeenCalledWith(
+        expect.objectContaining({
+          chapterId: "100002-chapter-001",
+          pageIndex: 1,
+          pageCount: 2,
+        }),
+      ),
+    );
+  });
+
+  it("continues recent reading offline when files are available", async () => {
+    mockedGetRecentReading.mockResolvedValue([readingProgress]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "最近阅读" }));
+    expect(await screen.findByText("读到第 2 / 2 页")).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "离线续读" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(mockedGetOfflineChapter).toHaveBeenCalledWith("100002-chapter-001");
     expect(mockedGetReaderChapter).not.toHaveBeenCalled();
   });
 

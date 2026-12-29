@@ -4,6 +4,7 @@ import { errorMessage } from "../../platform/errors";
 import { getOfflineChapter, offlineKeys } from "../../platform/offline";
 import { mockImageUrl } from "../../platform/poc";
 import { getReaderChapter, readerKeys } from "../../platform/reader";
+import { useReadingProgress } from "./useReadingProgress";
 
 export function ReaderPage({ offline = false }: { offline?: boolean }) {
   const params = useParams();
@@ -23,6 +24,8 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
       offline ? getOfflineChapter(chapterId) : getReaderChapter(chapterId),
     enabled: Boolean(chapterId),
   });
+  const { setPageElement, notifyPageLoaded, progressError, saveError } =
+    useReadingProgress(chapter);
 
   return (
     <div className="page-stack reader-page">
@@ -47,6 +50,13 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
         <p className="loading">
           {offline ? "正在读取离线章节…" : "正在读取章节…"}
         </p>
+      ) : null}
+
+      {progressError ? (
+        <p role="alert">阅读进度读取失败：{errorMessage(progressError)}</p>
+      ) : null}
+      {saveError ? (
+        <p role="alert">阅读进度保存失败，将在继续滚动时重试。</p>
       ) : null}
 
       {error ? (
@@ -75,12 +85,19 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
           {chapter.pages.length ? (
             <section className="reader-pages" aria-label="漫画页面">
               {chapter.pages.map((page, index) => (
-                <figure key={page.id}>
+                <figure
+                  key={page.id}
+                  ref={(node) => setPageElement(page.id, node)}
+                  data-page-id={page.id}
+                  data-page-index={index + 1}
+                >
                   <img
                     src={mockImageUrl(page.imageId)}
                     alt={`${chapter.title} 第 ${index + 1} 页`}
                     loading={index === 0 ? "eager" : "lazy"}
                     decoding="async"
+                    onLoad={() => notifyPageLoaded(page.id)}
+                    onError={() => notifyPageLoaded(page.id)}
                   />
                   <figcaption>
                     第 {index + 1} / {chapter.pages.length} 页
