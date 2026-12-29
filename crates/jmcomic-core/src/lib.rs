@@ -1,6 +1,7 @@
 pub mod catalog;
 mod core;
 mod model;
+pub mod reader;
 pub mod session;
 mod transport;
 
@@ -78,6 +79,23 @@ mod tests {
                 .unwrap()
                 .contains("Mock image protocol")
         );
+    }
+
+    #[test]
+    fn reader_images_are_distinct_svg_pages() {
+        let temp = TempDir::new().unwrap();
+        let core = PocCore::open_mock(&database_path(&temp)).unwrap();
+
+        let first = core.image("reader-100002-chapter-001-page-001").unwrap();
+        let second = core.image("reader-100002-chapter-001-page-002").unwrap();
+
+        assert_eq!(first.content_type, "image/svg+xml");
+        assert!(
+            String::from_utf8(first.bytes.clone())
+                .unwrap()
+                .contains("Reader mock page 1")
+        );
+        assert_ne!(first.bytes, second.bytes);
     }
 
     #[test]

@@ -155,6 +155,8 @@ React → src-tauri → jmcomic-core
 - 分割公式、条带布局、动图检测和缓存键进入 Rust core；位图降采样/OOM 策略通过 `ImageDecoder` 或经过验证的 Rust 实现提供。
 - 缓存键必须包含 scramble ID 和解码宽度档位；缓存可重建，不能与下载正式产物混用。
 
+当前 `ReaderService` 通过独立 `ReaderTransport` 返回有序 `ReaderPage` 和前后章摘要，mock 图片继续经 `jmimg` 协议生成，不经过 JSON/base64。当前阅读 Transport 仅有内存实现，HTTP、反分割、缓存、预取和真实图片解码仍未接入。
+
 Android/iOS 的自定义协议、缓存和流式响应能力必须先做真实 WebView PoC；若某平台存在限制，应在图像传输适配层解决，不能放开为 React 直连上游。
 
 ## 7. 下载与任务生命周期

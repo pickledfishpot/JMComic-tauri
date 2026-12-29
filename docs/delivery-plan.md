@@ -111,7 +111,8 @@ React 按钮
 ### 当前进展
 
 - 目录模块已建立异步 `CatalogTransport`，内存 fixture 与 `HttpCatalogTransport` 均可通过同一 `CatalogService` 查询。
-- `CatalogDetail` 与 `ChapterSummary` 已建立，支持有序章节、空章节、未知 ID 和章节字符串 ID 校验；尚未包含真实 JM 详情字段或阅读页数据。
+- `CatalogDetail` 与 `ChapterSummary` 已建立，支持有序章节、空章节、未知 ID 和章节字符串 ID 校验；尚未包含真实 JM 详情字段。
+- `ReaderService` 与 `ReaderTransport` 已建立 mock 阅读数据，包含有序图片、空图片和前后章摘要；尚未接入 HTTP ReaderTransport、真实图片页或预取策略。
 - 本地 HTTP mock 契约已覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；测试 server 只在测试进程中运行。
 - Tauri 可通过 `JMCOMIC_CATALOG_BASE_URL` 选择本地 HTTP mock，未配置时保留内存 fixture；真实 JM 目录协议、认证和重试尚未接入。
 
@@ -155,6 +156,7 @@ React 按钮
 - 当前会话使用 mock Transport，登录、重启恢复、退出和 Keychain 删除已通过 macOS 人工验收；真实上游尚未接入。
 - 目录搜索页已通过独立 `CatalogService` 接入目录查询，支持标题、作者、标签、空结果和错误状态；可配置本地 HTTP mock，真实 JM 目录 Transport 尚未接入。
 - `/library/:id` 已接入详情、简介和有序章节，支持空章节与错误重试；目录卡片、返回搜索导航和 macOS 人工验收均已通过。
+- `/reader/:chapterId` 已接入竖向多页图片、页码、空图片、错误重试和前后章导航；自动化测试和 macOS 人工验收均已通过。
 
 ### 工作内容
 

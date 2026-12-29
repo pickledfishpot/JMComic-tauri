@@ -34,8 +34,8 @@ export function onDownloadProgress(
   );
 }
 
-export function mockImageUrl(coverId: string): string {
-  return `jmimg://localhost/${encodeURIComponent(coverId)}`;
+export function mockImageUrl(imageId: string): string {
+  return `jmimg://localhost/${encodeURIComponent(imageId)}`;
 }
 
 export type { CatalogItem, DownloadProgress, MockOptions, PocSnapshot };

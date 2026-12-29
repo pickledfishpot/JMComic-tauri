@@ -1,0 +1,24 @@
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+use crate::catalog::ChapterSummary;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ReaderPage {
+    pub id: String,
+    pub image_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ReaderChapter {
+    pub id: String,
+    pub catalog_id: String,
+    pub title: String,
+    pub pages: Vec<ReaderPage>,
+    pub previous_chapter: Option<ChapterSummary>,
+    pub next_chapter: Option<ChapterSummary>,
+}

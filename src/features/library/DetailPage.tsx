@@ -75,13 +75,19 @@ export function DetailPage() {
               <ol className="chapter-list">
                 {detail.chapters.map((chapter, index) => (
                   <li key={chapter.id}>
-                    <span className="chapter-number" aria-hidden="true">
-                      {String(index + 1).padStart(2, "0")}
-                    </span>
-                    <div>
-                      <h3>{chapter.title}</h3>
-                      <p>ID {chapter.id}</p>
-                    </div>
+                    <Link
+                      className="chapter-link"
+                      to={`/reader/${encodeURIComponent(chapter.id)}`}
+                      aria-label={`阅读 ${chapter.title}`}
+                    >
+                      <span className="chapter-number" aria-hidden="true">
+                        {String(index + 1).padStart(2, "0")}
+                      </span>
+                      <div>
+                        <h3>{chapter.title}</h3>
+                        <p>ID {chapter.id}</p>
+                      </div>
+                    </Link>
                   </li>
                 ))}
               </ol>

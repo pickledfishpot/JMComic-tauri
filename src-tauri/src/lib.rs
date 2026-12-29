@@ -1,6 +1,7 @@
 mod catalog;
 mod error;
 mod poc;
+mod reader;
 mod session;
 
 use serde::Serialize;
@@ -58,6 +59,7 @@ pub fn run() {
             session::logout,
             catalog::catalog_search,
             catalog::catalog_detail,
+            reader::reader_chapter,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

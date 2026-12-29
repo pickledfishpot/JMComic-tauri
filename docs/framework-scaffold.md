@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：20 个测试通过，覆盖桌面导航、目录搜索、详情章节、错误重试、路由、登录会话、错误边界和 PoC 交互。
-- Rust workspace：42 个测试通过，其中 core 39 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、登录会话、SQLite、下载和路径安全检查。
+- React：23 个测试通过，覆盖桌面导航、目录搜索、详情章节、阅读图片与前后章、错误重试、路由、登录会话、错误边界和 PoC 交互。
+- Rust workspace：49 个测试通过，其中 core 46 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、阅读数据、多页 SVG、登录会话、SQLite、下载和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -106,7 +106,7 @@ pnpm quality
 - `runtime_info` 使用 serde 返回 camelCase 结构，React 以 ts-rs 生成的 `RuntimeInfo` 类型调用。
 - `crates/jmcomic-core` 不依赖 Tauri，提供 mock Transport、目录、SQLite、图片和下载状态机。
 - `src/platform/generated/` 由 `cargo test --workspace` 自动生成，不手动编辑；`src/platform` 保留轻量 `invoke`/`listen` adapter。
-- `jmimg://localhost/<cover-id>` 通过 Rust core 流式返回 mock SVG，不经过 JSON/base64。
+- `jmimg://localhost/<image-id>` 通过 Rust core 流式返回 mock SVG，不经过 JSON/base64；封面与不同阅读页均走同一协议。
 - 下载任务由 Tauri 后台线程执行，core 负责 `.part`、原子替换、取消和持久化状态，事件类型由 ts-rs 生成。
 - 桌面依赖仅添加到 macOS、Windows、Linux target cfg；移动端不会被迫链接桌面插件。
 - single-instance 在其他插件之前注册，第二次启动时显示、取消最小化并聚焦已有 `main` 窗口。
@@ -116,7 +116,7 @@ pnpm quality
 
 桌面应用装配：
 
-- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/downloads`、`/settings` 和 `/dev/poc`。
+- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/reader/:chapterId`、`/downloads`、`/settings` 和 `/dev/poc`。
 - `VITE_ENABLE_POC=false` 可关闭 PoC 导航入口和路由。
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
@@ -141,6 +141,13 @@ pnpm quality
 - 目录搜索页使用 TanStack Query 调用 `catalog_search`，卡片进入 `/library/:id`；详情页调用 `catalog_detail`，展示封面、简介、标签、章节、空章节和可重试错误。
 - 本地 mock server 只用于开发测试，应用不启动独立业务服务；真实 JM 目录、详情和阅读页协议尚未接入。
 
+最小阅读器：
+
+- `ReaderService` 通过独立 `ReaderTransport` 查询章节，`reader_chapter` 返回有序 `ReaderPage`、空图片状态和前后章摘要。
+- 当前仅有内存 `MockReaderTransport`，章节 ID 与目录 fixture 一致；HTTP ReaderTransport 和真实 JM 阅读页尚未接入。
+- 详情章节进入 `/reader/:chapterId`，页面以竖向图片展示页码，支持空图片、错误重试、返回详情和前后章导航。
+- 不同 `reader-*` 图片 ID 由 `jmimg` 返回不同 SVG，验证多页图片不经过 JSON/base64；尚未实现缩放、预取、自动滚动和阅读进度恢复。
+
 macOS 已执行：
 
 ```bash
@@ -158,6 +165,7 @@ pnpm tauri build --debug --bundles app
 - `.app` 启动后已创建 `poc.sqlite`，`PRAGMA user_version` 为 `1`，并正常退出。
 - macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
 - 目录卡片进入详情、返回搜索、两组有序章节、空章节和窄窗口布局已通过 macOS 人工验收。
+- 多页阅读图片、页码、前后章导航、返回详情、空图片和窄窗口阅读布局已通过 macOS 人工验收。
 - 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：

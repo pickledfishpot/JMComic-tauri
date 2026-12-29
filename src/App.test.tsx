@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { getCatalogDetail, searchCatalog } from "./platform/catalog";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
+import { getReaderChapter } from "./platform/reader";
 import { getRuntimeInfo } from "./platform/runtime";
 import { getSession, login, logout } from "./platform/session";
 
@@ -29,6 +30,11 @@ vi.mock("./platform/catalog", () => ({
   },
 }));
 
+vi.mock("./platform/reader", () => ({
+  getReaderChapter: vi.fn(),
+  readerKeys: { chapter: (id: string) => ["reader", "chapter", id] },
+}));
+
 vi.mock("./platform/session", () => ({
   getSession: vi.fn(),
   login: vi.fn(),
@@ -44,6 +50,7 @@ const mockedLogin = vi.mocked(login);
 const mockedLogout = vi.mocked(logout);
 const mockedSearchCatalog = vi.mocked(searchCatalog);
 const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
+const mockedGetReaderChapter = vi.mocked(getReaderChapter);
 
 const authenticatedSession = {
   authenticated: true,
@@ -62,6 +69,37 @@ const tauriDetail = {
     { id: "100002-chapter-002", title: "Async transports" },
   ],
 };
+const typedCommandsChapter = {
+  id: "100002-chapter-001",
+  catalogId: "100002",
+  title: "Typed commands",
+  pages: [
+    {
+      id: "100002-chapter-001-page-001",
+      imageId: "reader-100002-chapter-001-page-001",
+    },
+    {
+      id: "100002-chapter-001-page-002",
+      imageId: "reader-100002-chapter-001-page-002",
+    },
+  ],
+  previousChapter: null,
+  nextChapter: {
+    id: "100002-chapter-002",
+    title: "Async transports",
+  },
+};
+const asyncTransportsChapter = {
+  id: "100002-chapter-002",
+  catalogId: "100002",
+  title: "Async transports",
+  pages: [],
+  previousChapter: {
+    id: "100002-chapter-001",
+    title: "Typed commands",
+  },
+  nextChapter: null,
+};
 
 describe("desktop application", () => {
   beforeEach(() => {
@@ -78,6 +116,7 @@ describe("desktop application", () => {
     mockedGetSession.mockResolvedValue(authenticatedSession);
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
+    mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
   });
 
   it("opens the library by default", async () => {
@@ -266,6 +305,84 @@ describe("desktop application", () => {
       }),
     ).toBeInTheDocument();
     expect(mockedGetCatalogDetail).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads a chapter and navigates between chapters", async () => {
+    window.location.hash = "#/library/100002";
+    mockedGetReaderChapter.mockImplementation((id) =>
+      Promise.resolve(
+        id === "100002-chapter-002"
+          ? asyncTransportsChapter
+          : typedCommandsChapter,
+      ),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(
+      await screen.findByRole("link", { name: "阅读 Typed commands" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Typed commands 第 1 页" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("第 2 / 2 页")).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("link", { name: /下一章：Async transports/ }),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Async transports",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("link", { name: /上一章：Typed commands/ }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(mockedGetReaderChapter).toHaveBeenCalledWith("100002-chapter-002");
+  });
+
+  it("shows an empty reader state for a chapter without pages", async () => {
+    window.location.hash = "#/reader/100001-chapter-003";
+    mockedGetReaderChapter.mockResolvedValue({
+      ...asyncTransportsChapter,
+      id: "100001-chapter-003",
+      catalogId: "100001",
+      title: "Atomic downloads",
+    });
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "本章节暂无图片" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/共 0 页/)).toBeInTheDocument();
+  });
+
+  it("retries a failed reader request", async () => {
+    window.location.hash = "#/reader/100002-chapter-001";
+    mockedGetReaderChapter.mockRejectedValueOnce(
+      new Error("reader unavailable"),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "reader unavailable",
+    );
+    await user.click(screen.getByRole("button", { name: "重试" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(mockedGetReaderChapter).toHaveBeenCalledTimes(2);
   });
 
   it("shows catalog errors in the library", async () => {

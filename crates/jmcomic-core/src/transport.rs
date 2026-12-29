@@ -15,6 +15,27 @@ pub trait Transport: Send + Sync {
     }
 }
 
+fn reader_image(path: &str) -> Option<TransportResponse> {
+    let image_id = path.strip_prefix("/images/reader-")?;
+    let (_, page) = image_id.rsplit_once("-page-")?;
+    let page = page.parse::<u32>().ok()?;
+    if page == 0 {
+        return None;
+    }
+    let hue = page * 53 % 360;
+    let body = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960">
+  <rect width="720" height="960" rx="24" fill="hsl({hue} 35% 24%)"/>
+  <circle cx="540" cy="220" r="150" fill="hsl({hue} 55% 55%)" opacity=".45"/>
+  <text x="64" y="450" fill="#e8eaf0" font-family="system-ui" font-size="52" font-weight="700">JMComic Tauri</text>
+  <text x="64" y="525" fill="#a6acb9" font-family="system-ui" font-size="32">Reader mock page {page}</text>
+</svg>"##
+    );
+    Some(TransportResponse {
+        body: body.into_bytes(),
+    })
+}
+
 #[derive(Debug, Default)]
 pub struct MockTransport {
     options: MockOptions,
@@ -32,6 +53,10 @@ impl Transport for MockTransport {
             return Err(CoreError::Transport(
                 "mock download failure injected".to_owned(),
             ));
+        }
+
+        if let Some(response) = reader_image(path) {
+            return Ok(response);
         }
 
         let body = match path {
