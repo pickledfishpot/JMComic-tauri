@@ -1,6 +1,6 @@
 use crate::CoreError;
 
-use super::{CatalogPage, CatalogTransport};
+use super::{CatalogDetail, CatalogPage, CatalogTransport};
 
 pub struct CatalogService<T: CatalogTransport> {
     transport: T,
@@ -19,5 +19,13 @@ impl<T: CatalogTransport> CatalogService<T> {
             ));
         }
         self.transport.search(query).await
+    }
+
+    pub async fn detail(&self, id: &str) -> Result<CatalogDetail, CoreError> {
+        let id = id.trim();
+        if id.is_empty() {
+            return Err(CoreError::InvalidInput("漫画 ID 不能为空".into()));
+        }
+        self.transport.detail(id).await
     }
 }

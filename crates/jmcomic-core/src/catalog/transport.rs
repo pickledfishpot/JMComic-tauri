@@ -2,10 +2,12 @@ use std::future::Future;
 
 use crate::CoreError;
 
-use super::{CatalogPage, CatalogSummary};
+use super::{CatalogDetail, CatalogPage, CatalogSummary, ChapterSummary};
 
 pub trait CatalogTransport: Send + Sync {
     fn search(&self, query: &str) -> impl Future<Output = Result<CatalogPage, CoreError>> + Send;
+
+    fn detail(&self, id: &str) -> impl Future<Output = Result<CatalogDetail, CoreError>> + Send;
 }
 
 #[derive(Debug, Default)]
@@ -33,6 +35,46 @@ impl CatalogTransport for MockCatalogTransport {
             query,
             items,
         })
+    }
+
+    async fn detail(&self, id: &str) -> Result<CatalogDetail, CoreError> {
+        let summary = fixtures()
+            .into_iter()
+            .find(|item| item.id == id)
+            .ok_or_else(|| CoreError::UnknownResource(format!("catalog item {id}")))?;
+        Ok(detail_from_summary(summary))
+    }
+}
+
+fn detail_from_summary(summary: CatalogSummary) -> CatalogDetail {
+    let (description, chapter_titles): (&str, &[&str]) = match summary.id.as_str() {
+        "100001" => (
+            "用于验证 Rust core、会话和持久化边界的 mock 漫画。",
+            &["Core boundaries", "Session restore", "Atomic downloads"],
+        ),
+        "100002" => (
+            "用于验证 Tauri IPC、WebView 与跨端 Transport 的 mock 漫画。",
+            &["Typed commands", "Async transports"],
+        ),
+        _ => ("用于验证空章节状态的 mock 漫画。", &[]),
+    };
+    let chapters = chapter_titles
+        .iter()
+        .enumerate()
+        .map(|(index, title)| ChapterSummary {
+            id: format!("{}-chapter-{:03}", summary.id, index + 1),
+            title: (*title).to_owned(),
+        })
+        .collect();
+
+    CatalogDetail {
+        id: summary.id,
+        title: summary.title,
+        author: summary.author,
+        cover_id: summary.cover_id,
+        tags: summary.tags,
+        description: description.to_owned(),
+        chapters,
     }
 }
 

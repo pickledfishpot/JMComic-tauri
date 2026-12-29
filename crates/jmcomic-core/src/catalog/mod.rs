@@ -4,7 +4,7 @@ mod service;
 mod transport;
 
 pub use http::HttpCatalogTransport;
-pub use model::{CatalogPage, CatalogSummary};
+pub use model::{CatalogDetail, CatalogPage, CatalogSummary, ChapterSummary};
 pub use service::CatalogService;
 pub use transport::{CatalogTransport, MockCatalogTransport};
 
@@ -40,5 +40,37 @@ mod tests {
         let error = service.search(&"x".repeat(51)).await.unwrap_err();
 
         assert!(matches!(error, CoreError::InvalidInput(_)));
+    }
+
+    #[tokio::test]
+    async fn detail_contains_ordered_chapters_with_string_ids() {
+        let service = CatalogService::new(MockCatalogTransport);
+
+        let detail = service.detail(" 100002 ").await.unwrap();
+
+        assert_eq!(detail.title, "Tauri Field Guide");
+        assert_eq!(detail.chapters.len(), 2);
+        assert_eq!(detail.chapters[0].id, "100002-chapter-001");
+        assert_eq!(detail.chapters[1].title, "Async transports");
+    }
+
+    #[tokio::test]
+    async fn detail_can_have_no_chapters() {
+        let service = CatalogService::new(MockCatalogTransport);
+
+        let detail = service.detail("100003").await.unwrap();
+
+        assert!(detail.chapters.is_empty());
+    }
+
+    #[tokio::test]
+    async fn detail_rejects_blank_and_unknown_ids() {
+        let service = CatalogService::new(MockCatalogTransport);
+
+        let blank = service.detail("  ").await.unwrap_err();
+        let unknown = service.detail("missing").await.unwrap_err();
+
+        assert!(matches!(blank, CoreError::InvalidInput(_)));
+        assert!(matches!(unknown, CoreError::UnknownResource(_)));
     }
 }

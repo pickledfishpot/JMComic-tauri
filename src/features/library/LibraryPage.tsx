@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { catalogKeys, searchCatalog } from "../../platform/catalog";
 import { errorMessage } from "../../platform/errors";
 import { mockImageUrl } from "../../platform/poc";
@@ -53,7 +54,12 @@ export function LibraryPage() {
       {page?.items.length ? (
         <div className="catalog-grid">
           {page.items.map((item) => (
-            <article key={item.id} className="catalog-card">
+            <Link
+              key={item.id}
+              className="catalog-card"
+              to={`/library/${encodeURIComponent(item.id)}`}
+              aria-label={`查看 ${item.title} 详情`}
+            >
               <img
                 src={mockImageUrl(item.coverId)}
                 alt={`${item.title} 封面`}
@@ -68,7 +74,7 @@ export function LibraryPage() {
                   ))}
                 </ul>
               </div>
-            </article>
+            </Link>
           ))}
         </div>
       ) : null}

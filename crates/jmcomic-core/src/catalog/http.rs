@@ -1,10 +1,11 @@
 use std::time::Duration;
 
-use reqwest::{Client, StatusCode, Url};
+use reqwest::{Client, Response, StatusCode, Url};
+use serde::de::DeserializeOwned;
 
 use crate::CoreError;
 
-use super::{CatalogPage, CatalogTransport};
+use super::{CatalogDetail, CatalogPage, CatalogTransport};
 
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 
@@ -16,9 +17,41 @@ fn request_error(error: reqwest::Error) -> CoreError {
     }
 }
 
+fn endpoint_url(base_url: &Url, endpoint: &str) -> Result<Url, CoreError> {
+    let mut url = base_url.clone();
+    url.path_segments_mut()
+        .map_err(|_| CoreError::InvalidInput("目录服务地址不能作为基础地址".into()))?
+        .pop_if_empty()
+        .push(endpoint);
+    Ok(url)
+}
+
+async fn decode_response<T: DeserializeOwned>(response: Response) -> Result<T, CoreError> {
+    let status = response.status();
+    if status != StatusCode::OK {
+        return Err(CoreError::Transport(format!(
+            "目录服务返回 HTTP {}",
+            status.as_u16()
+        )));
+    }
+
+    let mut response = response;
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(request_error)? {
+        if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
+            return Err(CoreError::InvalidData("目录响应超过 1 MiB 大小限制".into()));
+        }
+        body.extend_from_slice(&chunk);
+    }
+
+    serde_json::from_slice(&body)
+        .map_err(|error| CoreError::InvalidData(format!("目录响应格式无效: {error}")))
+}
+
 pub struct HttpCatalogTransport {
     client: Client,
     search_url: Url,
+    detail_url: Url,
 }
 
 impl HttpCatalogTransport {
@@ -35,12 +68,8 @@ impl HttpCatalogTransport {
             ));
         }
 
-        let mut search_url = base_url;
-        search_url
-            .path_segments_mut()
-            .map_err(|_| CoreError::InvalidInput("目录服务地址不能作为基础地址".into()))?
-            .pop_if_empty()
-            .push("search");
+        let search_url = endpoint_url(&base_url, "search")?;
+        let detail_url = endpoint_url(&base_url, "detail")?;
         let client = Client::builder()
             .timeout(timeout)
             .build()
@@ -48,38 +77,34 @@ impl HttpCatalogTransport {
                 CoreError::Transport(format!("无法初始化目录 HTTP 客户端: {error}"))
             })?;
 
-        Ok(Self { client, search_url })
+        Ok(Self {
+            client,
+            search_url,
+            detail_url,
+        })
+    }
+
+    async fn get(&self, url: Url, query: &[(&str, &str)]) -> Result<Response, CoreError> {
+        self.client
+            .get(url)
+            .query(query)
+            .send()
+            .await
+            .map_err(request_error)
     }
 }
 
 impl CatalogTransport for HttpCatalogTransport {
     async fn search(&self, query: &str) -> Result<CatalogPage, CoreError> {
-        let mut response = self
-            .client
-            .get(self.search_url.clone())
-            .query(&[("query", query)])
-            .send()
-            .await
-            .map_err(request_error)?;
+        let response = self
+            .get(self.search_url.clone(), &[("query", query)])
+            .await?;
+        decode_response(response).await
+    }
 
-        let status = response.status();
-        if status != StatusCode::OK {
-            return Err(CoreError::Transport(format!(
-                "目录服务返回 HTTP {}",
-                status.as_u16()
-            )));
-        }
-
-        let mut body = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(request_error)? {
-            if body.len().saturating_add(chunk.len()) > MAX_RESPONSE_BYTES {
-                return Err(CoreError::InvalidData("目录响应超过 1 MiB 大小限制".into()));
-            }
-            body.extend_from_slice(&chunk);
-        }
-
-        serde_json::from_slice(&body)
-            .map_err(|error| CoreError::InvalidData(format!("目录响应格式无效: {error}")))
+    async fn detail(&self, id: &str) -> Result<CatalogDetail, CoreError> {
+        let response = self.get(self.detail_url.clone(), &[("id", id)]).await?;
+        decode_response(response).await
     }
 }
 
@@ -181,6 +206,33 @@ mod tests {
             server.request_line(),
             "GET /api/search?query=Rust+%26+core HTTP/1.1"
         );
+    }
+
+    #[tokio::test]
+    async fn detail_sends_id_and_deserializes_chapters() {
+        let server = TestServer::respond(
+            "200 OK",
+            r#"{"id":"100002","title":"Tauri Field Guide","author":"WebView Team","coverId":"mock-cover","tags":["tauri"],"description":"Mock detail","chapters":[{"id":"100002-chapter-001","title":"Typed commands"}]}"#.into(),
+            Duration::ZERO,
+        );
+
+        let detail = transport(&server).detail("100002").await.unwrap();
+
+        assert_eq!(detail.chapters[0].id, "100002-chapter-001");
+        assert_eq!(server.request_line(), "GET /api/detail?id=100002 HTTP/1.1");
+    }
+
+    #[tokio::test]
+    async fn detail_rejects_numeric_chapter_ids() {
+        let server = TestServer::respond(
+            "200 OK",
+            r#"{"id":"100002","title":"Tauri Field Guide","author":"WebView Team","coverId":"mock-cover","tags":[],"description":"Mock detail","chapters":[{"id":1,"title":"Typed commands"}]}"#.into(),
+            Duration::ZERO,
+        );
+
+        let error = transport(&server).detail("100002").await.unwrap_err();
+
+        assert!(matches!(error, CoreError::InvalidData(_)));
     }
 
     #[tokio::test]

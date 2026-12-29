@@ -57,6 +57,7 @@ pub fn run() {
             session::login,
             session::logout,
             catalog::catalog_search,
+            catalog::catalog_detail,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

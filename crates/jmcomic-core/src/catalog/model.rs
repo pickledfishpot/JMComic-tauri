@@ -20,3 +20,24 @@ pub struct CatalogPage {
     pub total: u32,
     pub query: String,
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChapterSummary {
+    pub id: String,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CatalogDetail {
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub cover_id: String,
+    pub tags: Vec<String>,
+    pub description: String,
+    pub chapters: Vec<ChapterSummary>,
+}

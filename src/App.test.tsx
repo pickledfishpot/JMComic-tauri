@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { searchCatalog } from "./platform/catalog";
+import { getCatalogDetail, searchCatalog } from "./platform/catalog";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
 import { getRuntimeInfo } from "./platform/runtime";
 import { getSession, login, logout } from "./platform/session";
@@ -22,7 +22,11 @@ vi.mock("./platform/poc", () => ({
 
 vi.mock("./platform/catalog", () => ({
   searchCatalog: vi.fn(),
-  catalogKeys: { search: (query: string) => ["catalog", "search", query] },
+  getCatalogDetail: vi.fn(),
+  catalogKeys: {
+    search: (query: string) => ["catalog", "search", query],
+    detail: (id: string) => ["catalog", "detail", id],
+  },
 }));
 
 vi.mock("./platform/session", () => ({
@@ -39,12 +43,25 @@ const mockedGetSession = vi.mocked(getSession);
 const mockedLogin = vi.mocked(login);
 const mockedLogout = vi.mocked(logout);
 const mockedSearchCatalog = vi.mocked(searchCatalog);
+const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
 
 const authenticatedSession = {
   authenticated: true,
   user: { id: "mock-user", username: "demo" },
 };
 const anonymousSession = { authenticated: false, user: null };
+const tauriDetail = {
+  id: "100002",
+  title: "Tauri Field Guide",
+  author: "WebView Team",
+  coverId: "mock-cover",
+  tags: ["tauri", "desktop"],
+  description: "Mock catalog detail",
+  chapters: [
+    { id: "100002-chapter-001", title: "Typed commands" },
+    { id: "100002-chapter-002", title: "Async transports" },
+  ],
+};
 
 describe("desktop application", () => {
   beforeEach(() => {
@@ -60,6 +77,7 @@ describe("desktop application", () => {
     mockedOnDownloadProgress.mockResolvedValue(vi.fn());
     mockedGetSession.mockResolvedValue(authenticatedSession);
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
+    mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
   });
 
   it("opens the library by default", async () => {
@@ -169,6 +187,85 @@ describe("desktop application", () => {
 
     expect(await screen.findByText("Tauri Field Guide")).toBeInTheDocument();
     expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri");
+  });
+
+  it("opens catalog details and returns to search", async () => {
+    mockedSearchCatalog.mockResolvedValue({
+      items: [
+        {
+          id: "100002",
+          title: "Tauri Field Guide",
+          author: "WebView Team",
+          coverId: "mock-cover",
+          tags: ["tauri"],
+        },
+      ],
+      total: 1,
+      query: "",
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(
+      await screen.findByRole("link", {
+        name: "查看 Tauri Field Guide 详情",
+      }),
+    );
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Tauri Field Guide",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Mock catalog detail")).toBeInTheDocument();
+    expect(screen.getByText("Typed commands")).toBeInTheDocument();
+    expect(screen.getByText("共 2 话")).toBeInTheDocument();
+    expect(mockedGetCatalogDetail).toHaveBeenCalledWith("100002");
+
+    await user.click(screen.getByRole("link", { name: "← 返回目录搜索" }));
+    expect(
+      await screen.findByRole("heading", { name: "目录搜索" }),
+    ).toBeInTheDocument();
+  });
+
+  it("shows an empty chapter state", async () => {
+    window.location.hash = "#/library/100003";
+    mockedGetCatalogDetail.mockResolvedValue({
+      ...tauriDetail,
+      id: "100003",
+      title: "Offline Reader",
+      chapters: [],
+    });
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "暂无章节" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("共 0 话")).toBeInTheDocument();
+    expect(mockedGetCatalogDetail).toHaveBeenCalledWith("100003");
+  });
+
+  it("retries a failed catalog detail request", async () => {
+    window.location.hash = "#/library/100002";
+    mockedGetCatalogDetail.mockRejectedValueOnce(
+      new Error("detail unavailable"),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "detail unavailable",
+    );
+    await user.click(screen.getByRole("button", { name: "重试" }));
+
+    expect(
+      await screen.findByRole("heading", {
+        name: "Tauri Field Guide",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+    expect(mockedGetCatalogDetail).toHaveBeenCalledTimes(2);
   });
 
   it("shows catalog errors in the library", async () => {

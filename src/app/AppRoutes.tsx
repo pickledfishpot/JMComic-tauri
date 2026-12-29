@@ -3,6 +3,7 @@ import { AuthGate } from "../features/auth/AuthGate";
 import { LoginPage } from "../features/auth/LoginPage";
 import { PocPage } from "../features/dev/PocPage";
 import { DownloadsPage } from "../features/downloads/DownloadsPage";
+import { DetailPage } from "../features/library/DetailPage";
 import { LibraryPage } from "../features/library/LibraryPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { AppLayout } from "./AppLayout";
@@ -16,6 +17,7 @@ export function AppRoutes() {
         <Route element={<AppLayout />}>
           <Route index element={<Navigate to="/library" replace />} />
           <Route path="library" element={<LibraryPage />} />
+          <Route path="library/:id" element={<DetailPage />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {pocEnabled ? <Route path="dev/poc" element={<PocPage />} /> : null}

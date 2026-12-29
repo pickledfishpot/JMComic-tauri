@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：17 个测试通过，覆盖桌面导航、目录搜索与错误、路由、登录会话、错误边界和 PoC 交互。
-- Rust workspace：35 个测试通过，其中 core 32 个、Tauri 3 个；包含 ts-rs 导出、目录 HTTP 契约、登录会话、SQLite、下载和路径安全检查。
+- React：20 个测试通过，覆盖桌面导航、目录搜索、详情章节、错误重试、路由、登录会话、错误边界和 PoC 交互。
+- Rust workspace：42 个测试通过，其中 core 39 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、登录会话、SQLite、下载和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -116,7 +116,7 @@ pnpm quality
 
 桌面应用装配：
 
-- HashRouter 默认进入 `/library`，并提供 `/downloads`、`/settings` 和 `/dev/poc`。
+- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/downloads`、`/settings` 和 `/dev/poc`。
 - `VITE_ENABLE_POC=false` 可关闭 PoC 导航入口和路由。
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
@@ -134,12 +134,12 @@ pnpm quality
 
 目录与搜索：
 
-- `CatalogService` 通过异步 `CatalogTransport` 查询，不依赖 Tauri 或 React；`catalog_search` command 不执行阻塞网络 I/O。
-- 默认使用内存 `MockCatalogTransport`，支持空查询、标题、作者、标签匹配和 50 字符上限校验。
-- 设置 `JMCOMIC_CATALOG_BASE_URL` 后改用 `HttpCatalogTransport`，请求 `<基础地址>/search`，超时为 10 秒，响应上限为 1 MiB。
-- HTTP 契约测试通过一次性 loopback server 验证关键词编码、字符串 ID、非 200 响应、无效 JSON、响应上限和超时，不访问真实 JM。
-- 目录搜索页使用 TanStack Query 调用 `catalog_search`，展示封面、作者、字符串 ID、标签、空结果和结构化错误；替换 Transport 不改变页面查询方式。
-- 本地 mock server 只用于开发测试，应用不启动独立业务服务；真实 JM 目录协议尚未接入。
+- `CatalogService` 通过异步 `CatalogTransport` 查询，不依赖 Tauri 或 React；`catalog_search` 和 `catalog_detail` command 不执行阻塞网络 I/O。
+- 默认使用内存 `MockCatalogTransport`，支持空查询、标题、作者、标签匹配和 50 字符上限校验；详情覆盖有序章节、空章节和未知 ID。
+- 设置 `JMCOMIC_CATALOG_BASE_URL` 后改用 `HttpCatalogTransport`，搜索请求 `<基础地址>/search`，详情请求 `<基础地址>/detail`，超时为 10 秒，响应上限为 1 MiB。
+- HTTP 契约测试通过一次性 loopback server 验证参数编码、漫画与章节字符串 ID、非 200 响应、无效 JSON、响应上限和超时，不访问真实 JM。
+- 目录搜索页使用 TanStack Query 调用 `catalog_search`，卡片进入 `/library/:id`；详情页调用 `catalog_detail`，展示封面、简介、标签、章节、空章节和可重试错误。
+- 本地 mock server 只用于开发测试，应用不启动独立业务服务；真实 JM 目录、详情和阅读页协议尚未接入。
 
 macOS 已执行：
 
@@ -157,6 +157,7 @@ pnpm tauri build --debug --bundles app
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
 - `.app` 启动后已创建 `poc.sqlite`，`PRAGMA user_version` 为 `1`，并正常退出。
 - macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
+- 目录卡片进入详情、返回搜索、两组有序章节、空章节和窄窗口布局已通过 macOS 人工验收。
 - 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：

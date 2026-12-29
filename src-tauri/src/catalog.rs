@@ -3,7 +3,8 @@ use std::{env, time::Duration};
 use jmcomic_core::{
     CoreError,
     catalog::{
-        CatalogPage, CatalogService, CatalogTransport, HttpCatalogTransport, MockCatalogTransport,
+        CatalogDetail, CatalogPage, CatalogService, CatalogTransport, HttpCatalogTransport,
+        MockCatalogTransport,
     },
 };
 use tauri::{Manager, State};
@@ -23,6 +24,13 @@ impl CatalogTransport for PlatformCatalogTransport {
         match self {
             Self::Mock(transport) => transport.search(query).await,
             Self::Http(transport) => transport.search(query).await,
+        }
+    }
+
+    async fn detail(&self, id: &str) -> Result<CatalogDetail, CoreError> {
+        match self {
+            Self::Mock(transport) => transport.detail(id).await,
+            Self::Http(transport) => transport.detail(id).await,
         }
     }
 }
@@ -51,4 +59,12 @@ pub async fn catalog_search(
     state: State<'_, PlatformCatalogService>,
 ) -> Result<CatalogPage, CommandError> {
     state.search(&query).await.map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn catalog_detail(
+    id: String,
+    state: State<'_, PlatformCatalogService>,
+) -> Result<CatalogDetail, CommandError> {
+    state.detail(&id).await.map_err(Into::into)
 }

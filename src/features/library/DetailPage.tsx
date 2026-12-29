@@ -1,0 +1,99 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link, useParams } from "react-router-dom";
+import { catalogKeys, getCatalogDetail } from "../../platform/catalog";
+import { errorMessage } from "../../platform/errors";
+import { mockImageUrl } from "../../platform/poc";
+
+export function DetailPage() {
+  const params = useParams();
+  const id = params.id ?? "";
+  const {
+    data: detail,
+    error,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useQuery({
+    queryKey: catalogKeys.detail(id),
+    queryFn: () => getCatalogDetail(id),
+    enabled: Boolean(id),
+  });
+
+  return (
+    <div className="page-stack">
+      <Link className="back-link" to="/library">
+        ← 返回目录搜索
+      </Link>
+
+      {isLoading ? <p className="loading">正在读取漫画详情…</p> : null}
+
+      {error ? (
+        <section className="error-state">
+          <h1>无法加载漫画详情</h1>
+          <p role="alert">{errorMessage(error)}</p>
+          <button type="button" onClick={() => refetch()} disabled={isFetching}>
+            {isFetching ? "重试中…" : "重试"}
+          </button>
+        </section>
+      ) : null}
+
+      {detail ? (
+        <>
+          <header className="catalog-detail">
+            <img
+              src={mockImageUrl(detail.coverId)}
+              alt={`${detail.title} 封面`}
+            />
+            <div>
+              <p className="eyebrow">Catalog detail</p>
+              <h1>{detail.title}</h1>
+              <p className="detail-author">{detail.author}</p>
+              <p className="catalog-id">ID {detail.id}</p>
+              <ul className="detail-tags" aria-label="标签">
+                {detail.tags.map((tag) => (
+                  <li key={tag}>{tag}</li>
+                ))}
+              </ul>
+            </div>
+          </header>
+
+          <section
+            className="detail-description"
+            aria-labelledby="detail-summary"
+          >
+            <h2 id="detail-summary">简介</h2>
+            <p>{detail.description}</p>
+          </section>
+
+          <section className="detail-chapters" aria-labelledby="chapter-list">
+            <div className="chapter-heading">
+              <h2 id="chapter-list">章节</h2>
+              <span>共 {detail.chapters.length} 话</span>
+            </div>
+
+            {detail.chapters.length ? (
+              <ol className="chapter-list">
+                {detail.chapters.map((chapter, index) => (
+                  <li key={chapter.id}>
+                    <span className="chapter-number" aria-hidden="true">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <div>
+                      <h3>{chapter.title}</h3>
+                      <p>ID {chapter.id}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <div className="empty-state">
+                <h3>暂无章节</h3>
+                <p>当前漫画没有可展示的章节。</p>
+              </div>
+            )}
+          </section>
+        </>
+      ) : null}
+    </div>
+  );
+}
