@@ -5,21 +5,25 @@ use std::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU64, Ordering},
     },
+    time::Duration,
 };
 
 use jmcomic_core::{
     CoreError, ImagePayload,
     reader::{
-        MockReaderTransport, ReaderCacheUsage, ReaderChapter, ReaderDiskCache, ReaderImageCache,
-        ReaderPrefetchPlan, ReaderService, mock_reader_image,
+        ReaderCacheUsage, ReaderChapter, ReaderDiskCache, ReaderImageCache, ReaderPrefetchPlan,
+        ReaderService, mock_reader_image,
     },
 };
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::Semaphore;
 
-use crate::error::CommandError;
+use crate::{
+    error::CommandError,
+    transport::{PlatformReaderTransport, reader_transport},
+};
 
-pub type PlatformReaderService = ReaderService<MockReaderTransport>;
+pub type PlatformReaderService = ReaderService<PlatformReaderTransport>;
 const DISK_CACHE_MAX_BYTES: i64 = 256 * 1024 * 1024;
 
 struct PrefetchGeneration {
@@ -29,6 +33,7 @@ struct PrefetchGeneration {
 
 pub struct ReaderManager {
     service: PlatformReaderService,
+    mock_images: bool,
     cache: ReaderImageCache,
     disk: Arc<ReaderDiskCache>,
     disk_operations: Arc<Mutex<()>>,
@@ -40,12 +45,14 @@ pub struct ReaderManager {
 
 impl ReaderManager {
     fn new(
-        transport: MockReaderTransport,
+        transport: PlatformReaderTransport,
         database_path: PathBuf,
         cache_dir: PathBuf,
     ) -> Result<Self, CoreError> {
+        let mock_images = transport.is_mock();
         Ok(Self {
             service: ReaderService::new(transport),
+            mock_images,
             cache: ReaderImageCache::default(),
             disk: Arc::new(ReaderDiskCache::new(
                 database_path,
@@ -156,6 +163,35 @@ impl ReaderManager {
         Ok(self.is_current(chapter_id, generation, image_id))
     }
 
+    async fn load_visible(&self, image_id: &str) -> Result<bool, CoreError> {
+        if self.cache.contains(image_id) {
+            return Ok(true);
+        }
+        let cache_epoch = self.cache_epoch.load(Ordering::SeqCst);
+        if let Some(image) = self.disk_get(image_id, cache_epoch).await? {
+            if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+                self.cache.insert(image_id, image);
+            }
+            return Ok(true);
+        }
+
+        let permit = self
+            .prefetch_slots
+            .acquire()
+            .await
+            .map_err(|_| CoreError::InvalidData("阅读预取并发槽已关闭".into()))?;
+        if self.cache_epoch.load(Ordering::SeqCst) != cache_epoch {
+            return Ok(false);
+        }
+        let image = self.service.image(image_id).await?;
+        drop(permit);
+        self.disk_insert(image_id, &image, cache_epoch).await?;
+        if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+            self.cache.insert(image_id, image);
+        }
+        Ok(self.cache_epoch.load(Ordering::SeqCst) == cache_epoch)
+    }
+
     fn image(&self, image_id: &str) -> Result<ImagePayload, CoreError> {
         if let Some(image) = self.cache.get(image_id) {
             return Ok(image);
@@ -166,6 +202,9 @@ impl ReaderManager {
                 self.cache.insert(image_id, image.clone());
             }
             return Ok(image);
+        }
+        if !self.mock_images {
+            return Err(CoreError::Transport("阅读图片尚未异步加载".into()));
         }
         let image = mock_reader_image(image_id)
             .ok_or_else(|| CoreError::UnknownResource(format!("image {image_id}")))?;
@@ -302,7 +341,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let database_path = app.path().app_data_dir()?.join("poc.sqlite");
     let cache_dir = app.path().app_cache_dir()?.join("reader-images");
     app.manage(ReaderManager::new(
-        MockReaderTransport::default(),
+        reader_transport(Duration::ZERO)?,
         database_path,
         cache_dir,
     )?);
@@ -350,6 +389,14 @@ pub async fn prefetch_reader_image(
 }
 
 #[tauri::command]
+pub async fn load_reader_image(
+    image_id: String,
+    state: State<'_, ReaderManager>,
+) -> Result<bool, CommandError> {
+    state.load_visible(&image_id).await.map_err(Into::into)
+}
+
+#[tauri::command]
 pub async fn reader_cache_usage(
     state: State<'_, ReaderManager>,
 ) -> Result<ReaderCacheUsage, CommandError> {
@@ -367,11 +414,13 @@ pub async fn clear_reader_cache(
 mod tests {
     use tempfile::TempDir;
 
+    use jmcomic_core::reader::MockReaderTransport;
+
     use super::*;
 
     fn manager(temp: &TempDir, transport: MockReaderTransport) -> ReaderManager {
         ReaderManager::new(
-            transport,
+            PlatformReaderTransport::Mock(transport),
             temp.path().join("poc.sqlite"),
             temp.path().join("reader-cache"),
         )
@@ -412,6 +461,27 @@ mod tests {
             2,
             "reader-100002-chapter-001-page-003"
         ));
+    }
+
+    #[test]
+    fn http_protocol_miss_does_not_fall_back_to_mock_images() {
+        let temp = TempDir::new().unwrap();
+        let transport = jmcomic_core::reader::HttpReaderTransport::new(
+            "http://127.0.0.1:1/api",
+            Duration::from_millis(1),
+        )
+        .unwrap();
+        let manager = ReaderManager::new(
+            PlatformReaderTransport::Http(transport),
+            temp.path().join("poc.sqlite"),
+            temp.path().join("reader-cache"),
+        )
+        .unwrap();
+
+        let error = manager
+            .image("reader-100002-chapter-001-page-001")
+            .unwrap_err();
+        assert!(matches!(error, CoreError::Transport(_)));
     }
 
     #[tokio::test]

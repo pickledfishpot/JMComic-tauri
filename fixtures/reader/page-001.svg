@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960">
+  <rect width="720" height="960" rx="24" fill="#293141"/>
+  <circle cx="540" cy="220" r="150" fill="#91a7e8" opacity=".45"/>
+  <text x="64" y="450" fill="#e8eaf0" font-family="system-ui" font-size="52" font-weight="700">HTTP Reader</text>
+  <text x="64" y="525" fill="#a6acb9" font-family="system-ui" font-size="32">Sanitized SVG fixture</text>
+</svg>

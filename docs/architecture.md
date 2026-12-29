@@ -157,11 +157,11 @@ React → src-tauri → jmcomic-core
 - 分割公式、条带布局、动图检测和缓存键进入 Rust core；位图降采样/OOM 策略通过 `ImageDecoder` 或经过验证的 Rust 实现提供。
 - 缓存键必须包含 scramble ID 和解码宽度档位；缓存可重建，不能与下载正式产物混用。
 
-当前 `ReaderService` 通过独立 `ReaderTransport` 返回有序 `ReaderPage` 和前后章摘要，mock 图片继续经 `jmimg` 协议生成，不经过 JSON/base64。`reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成有序计划；React 使用章节代次忽略过期计划，Tauri 校验计划内图片、对同一图片在途去重，并以全局两个许可限制实际 Transport 并发，跨代次也不会突破上限。
+当前 `ReaderService` 通过独立 `ReaderTransport` 返回有序 `ReaderPage` 和前后章摘要，mock 图片继续经 `jmimg` 协议生成，不经过 JSON/base64。`HttpReaderTransport` 提供 `chapter` JSON 与非空 mock SVG 字节读取，具有 10 秒超时、1 MiB 章节和 4 MiB 图片上限、状态码与 Content-Type 校验；`JMCOMIC_READER_BASE_URL` 统一切换阅读和正式下载，未配置时使用内存 mock。权威本地契约和脱敏 fixture 见[阅读 HTTP 契约](reader-protocol.md)，真实 JM 阅读协议尚未接入。`reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成有序计划；React 使用章节代次忽略过期计划，Tauri 校验计划内图片、对同一图片在途去重，并以全局两个许可限制实际 Transport 并发，跨代次也不会突破上限。
 
 当前 `ReaderImageCache` 默认最多保存 32 张且总字节不超过 32 MiB，按 LRU 淘汰，单张超限不缓存。`ReaderDiskCache` 使用应用缓存目录中的独立 `reader-images` 和 schema v7 的 `reader_image_cache` 索引，默认上限 256 MiB，记录字节数、校验值与访问顺序；文件经唯一 `.part` 写入和原子重命名提交，重启后按 LRU 复用。读取校验 canonicalize 根目录、文件大小和校验值，损坏、缺文件或路径逃逸会使对应缓存失效并回源。当前磁盘格式仅接受非空 mock SVG，真实图片格式尚未接入。
 
-在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP ReaderTransport、反分割和真实图片解码仍未接入。
+在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP 模式下 `jmimg` 缓存未命中不会回退 mock 或阻塞协议线程，`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，离线图片不调用在线加载。真实 JM 认证、反分割和真实图片解码仍未接入。
 
 当前 `ReadingService` 按章节幂等保存页码、漫画元数据和 Unix 毫秒时间戳，在线与离线共用进度。React 使用 IntersectionObserver 选择最前可见页，250ms 防抖写入，恢复时只定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写；保存失败不打断阅读。最近阅读最多返回 20 条，并重新校验离线文件完整性决定续读路由。
 

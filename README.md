@@ -56,10 +56,27 @@ JMCOMIC_CATALOG_BASE_URL=http://127.0.0.1:8000/api pnpm tauri dev
 
 Transport 提供两个 mock endpoint：`GET <基础地址>/search?query=<关键词>` 返回 `CatalogPage`，`GET <基础地址>/detail?id=<字符串 ID>` 返回 `CatalogDetail`，类型均由 Rust 生成。该服务由开发测试自行提供，应用不会启动独立后端；Rust 契约测试会自动启动一次性 loopback server。
 
+## 可选本地 HTTP 阅读 mock
+
+默认使用内存阅读 fixture。启动开发专用阅读 server：
+
+```bash
+node scripts/mock-reader-server.mjs
+```
+
+再设置环境变量启动应用，阅读器、预取与正式下载会统一使用 HTTP Transport：
+
+```bash
+JMCOMIC_READER_BASE_URL=http://127.0.0.1:18080/api pnpm tauri dev
+```
+
+请求契约为 `GET <基础地址>/chapter?id=<字符串章节 ID>` 和 `GET <基础地址>/image?id=<字符串图片 ID>`。当前图片仅接受非空 mock SVG，经原始字节返回，不使用 JSON/base64。详见[阅读 HTTP 契约](docs/reader-protocol.md)和 `fixtures/reader/` 脱敏数据。
+
 ## 文档
 
 - [文档索引与核心决策](docs/README.md)
 - [目标架构](docs/architecture.md)
 - [产品与平台行为基线](docs/behavior-baseline.md)
 - [四端交付计划](docs/delivery-plan.md)
+- [阅读 HTTP 契约](docs/reader-protocol.md)
 - [框架初始化记录](docs/framework-scaffold.md)

@@ -827,6 +827,21 @@ a.catalog-card:focus-visible,
   height: auto;
 }
 
+.reader-image-status,
+.reader-image-error {
+  padding: 8px 12px;
+  color: #c8ceda;
+  font-size: 12px;
+  text-align: center;
+}
+
+.reader-image-error {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
 .reader-pages figcaption {
   padding: 10px;
   color: #969eac;

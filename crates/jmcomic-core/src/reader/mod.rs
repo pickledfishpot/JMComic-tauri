@@ -1,11 +1,13 @@
 mod cache;
 mod disk_cache;
+mod http;
 mod model;
 mod service;
 mod transport;
 
 pub use cache::ReaderImageCache;
 pub use disk_cache::ReaderDiskCache;
+pub use http::HttpReaderTransport;
 pub use model::{ReaderCacheUsage, ReaderChapter, ReaderPage, ReaderPrefetchPlan};
 pub use service::ReaderService;
 pub use transport::mock_reader_image;

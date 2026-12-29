@@ -40,6 +40,10 @@ export function getReaderCacheUsage(): Promise<ReaderCacheUsage> {
   return invoke<ReaderCacheUsage>("reader_cache_usage");
 }
 
+export function loadReaderImage(imageId: string): Promise<boolean> {
+  return invoke<boolean>("load_reader_image", { imageId });
+}
+
 export function clearReaderCache(): Promise<ReaderCacheUsage> {
   return invoke<ReaderCacheUsage>("clear_reader_cache");
 }

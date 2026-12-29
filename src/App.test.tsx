@@ -29,7 +29,11 @@ import {
   removeFavorite,
   searchFavorites,
 } from "./platform/favorites";
-import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
+import {
+  getPocSnapshot,
+  mockImageUrl,
+  onDownloadProgress,
+} from "./platform/poc";
 import {
   getReadingProgress,
   getRecentReading,
@@ -40,6 +44,7 @@ import {
   getReaderCacheUsage,
   getReaderChapter,
   getReaderPrefetchPlan,
+  loadReaderImage,
   prefetchReaderImage,
 } from "./platform/reader";
 import { getRuntimeInfo } from "./platform/runtime";
@@ -115,6 +120,7 @@ vi.mock("./platform/reader", () => ({
   getReaderCacheUsage: vi.fn(),
   getReaderChapter: vi.fn(),
   getReaderPrefetchPlan: vi.fn(),
+  loadReaderImage: vi.fn(),
   prefetchReaderImage: vi.fn(),
   readerKeys: {
     chapter: (id: string) => ["reader", "chapter", id],
@@ -132,6 +138,7 @@ vi.mock("./platform/session", () => ({
 const mockedGetRuntimeInfo = vi.mocked(getRuntimeInfo);
 const mockedGetPocSnapshot = vi.mocked(getPocSnapshot);
 const mockedOnDownloadProgress = vi.mocked(onDownloadProgress);
+const mockedMockImageUrl = vi.mocked(mockImageUrl);
 const mockedGetSession = vi.mocked(getSession);
 const mockedLogin = vi.mocked(login);
 const mockedLogout = vi.mocked(logout);
@@ -140,6 +147,7 @@ const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
 const mockedGetReaderChapter = vi.mocked(getReaderChapter);
 const mockedGetReaderPrefetchPlan = vi.mocked(getReaderPrefetchPlan);
 const mockedPrefetchReaderImage = vi.mocked(prefetchReaderImage);
+const mockedLoadReaderImage = vi.mocked(loadReaderImage);
 const mockedGetReaderCacheUsage = vi.mocked(getReaderCacheUsage);
 const mockedClearReaderCache = vi.mocked(clearReaderCache);
 const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
@@ -257,6 +265,9 @@ describe("desktop application", () => {
       desktop: true,
     });
     mockedGetPocSnapshot.mockResolvedValue({ catalog: [], downloads: [] });
+    mockedMockImageUrl.mockImplementation(
+      (imageId) => `jmimg://localhost/${imageId}`,
+    );
     mockedOnDownloadProgress.mockResolvedValue(vi.fn());
     mockedGetSession.mockResolvedValue(authenticatedSession);
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
@@ -267,6 +278,7 @@ describe("desktop application", () => {
         Promise.resolve({ chapterId, generation, imageIds: [] }),
     );
     mockedPrefetchReaderImage.mockResolvedValue(true);
+    mockedLoadReaderImage.mockResolvedValue(true);
     mockedGetReaderCacheUsage.mockResolvedValue({
       imageCount: 0,
       totalBytes: 0,
@@ -765,6 +777,38 @@ describe("desktop application", () => {
     expect(mockedGetReaderChapter).toHaveBeenCalledWith("100002-chapter-002");
   });
 
+  it("loads an uncached online image asynchronously before retrying its URL", async () => {
+    window.location.hash = "#/reader/100002-chapter-001";
+    render(<App />);
+
+    const image = await screen.findByRole("img", {
+      name: "Typed commands 第 1 页",
+    });
+    fireEvent.error(image);
+
+    await waitFor(() =>
+      expect(mockedLoadReaderImage).toHaveBeenCalledWith(
+        "reader-100002-chapter-001-page-001",
+      ),
+    );
+    await waitFor(() => expect(image.getAttribute("src")).toContain("retry=1"));
+    fireEvent.load(image);
+  });
+
+  it("does not call the online image loader for offline image errors", async () => {
+    window.location.hash = "#/offline/100002-chapter-001";
+    render(<App />);
+
+    fireEvent.error(
+      await screen.findByRole("img", { name: "Typed commands 第 1 页" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "第 1 页加载失败",
+    );
+    expect(mockedLoadReaderImage).not.toHaveBeenCalled();
+  });
+
   it("zooms with controls and keyboard shortcuts within bounded page widths", async () => {
     window.location.hash = "#/reader/100002-chapter-001";
     const user = userEvent.setup();
@@ -1031,6 +1075,10 @@ describe("desktop application", () => {
     );
     expect(restoredImage).toHaveAttribute("width", "720");
     expect(restoredImage).toHaveAttribute("height", "960");
+    Object.defineProperty(restoredImage, "complete", {
+      configurable: true,
+      value: true,
+    });
     fireEvent.load(restoredImage);
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
 

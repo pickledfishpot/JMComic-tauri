@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router-dom";
 import type { CSSProperties } from "react";
 import { errorMessage } from "../../platform/errors";
 import { getOfflineChapter, offlineKeys } from "../../platform/offline";
-import { mockImageUrl } from "../../platform/poc";
 import { getReaderChapter, readerKeys } from "../../platform/reader";
+import { ReaderImage } from "./ReaderImage";
 import { useReadingProgress } from "./useReadingProgress";
 import { useReaderPrefetch } from "./useReaderPrefetch";
 import { useReaderZoom, useReaderZoomShortcuts } from "./useReaderZoom";
@@ -153,19 +153,13 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
                     data-page-id={page.id}
                     data-page-index={index + 1}
                   >
-                    <img
-                      src={mockImageUrl(page.imageId)}
-                      alt={`${chapter.title} 第 ${index + 1} 页`}
-                      width={720}
-                      height={960}
-                      loading={
-                        index === 0 || page.id === restorePageId
-                          ? "eager"
-                          : "lazy"
-                      }
-                      decoding="async"
-                      onLoad={() => notifyPageLoaded(page.id)}
-                      onError={() => notifyPageLoaded(page.id)}
+                    <ReaderImage
+                      chapterTitle={chapter.title}
+                      pageNumber={index + 1}
+                      imageId={page.imageId}
+                      eager={index === 0 || page.id === restorePageId}
+                      offline={offline}
+                      onSettled={() => notifyPageLoaded(page.id)}
                     />
                     <figcaption>
                       第 {index + 1} / {chapter.pages.length} 页

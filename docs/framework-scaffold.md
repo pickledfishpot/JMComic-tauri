@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：42 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载、阅读缩放边界与快捷键、缩放偏好恢复、收藏搜索与取消、阅读预取、缓存占用与清理、阅读进度、最近阅读、错误状态和 PoC 交互。
-- Rust workspace：106 个测试通过，其中 core 98 个、Tauri 8 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v7 升级、下载 FIFO 与恢复、排队/运行暂停、暂停恢复与删除、缺文件清理、预取范围与全局并发、内存/磁盘 LRU、损坏与路径校验、清理竞态与隔离、阅读进度、收藏幂等、登录会话和路径安全检查。
+- React：44 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载、阅读缩放、HTTP 图片异步重试、离线错误隔离、收藏、阅读预取、缓存清理、阅读进度和 PoC 交互。
+- Rust workspace：114 个测试通过，其中 core 105 个、Tauri 9 个；包含 ts-rs 导出、目录与阅读 HTTP 契约、schema v7 升级、下载队列与暂停恢复、内存/磁盘缓存、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -154,9 +154,11 @@ pnpm quality
 最小阅读器：
 
 - `ReaderService` 通过独立 `ReaderTransport` 查询章节，`reader_chapter` 返回有序 `ReaderPage`、空图片状态和前后章摘要。
-- 当前仅有内存 `MockReaderTransport`，章节 ID 与目录 fixture 一致；HTTP ReaderTransport 和真实 JM 阅读页尚未接入。
+- 当前提供内存 `MockReaderTransport` 与 `HttpReaderTransport`；`JMCOMIC_READER_BASE_URL` 统一切换阅读器、预取和正式下载，默认使用内存 fixture。HTTP chapter 最大 1 MiB、SVG 图片最大 4 MiB，超时 10 秒，真实 JM 阅读协议尚未接入。
+- 本地权威契约与脱敏数据见 `docs/reader-protocol.md` 和 `fixtures/reader/`；`scripts/mock-reader-server.mjs` 仅供人工 loopback 验收，应用不启动独立后端。
 - 详情章节进入 `/reader/:chapterId`，页面以竖向图片展示页码，支持空图片、错误重试、返回详情和前后章导航；图片保留稳定宽高，非首屏原生懒加载，恢复进度目标页临时提升为 eager。
 - `reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成计划，React 最多启动两个预取 worker 并以章节代次忽略旧计划；Tauri 对计划内图片在途去重，以全局两个许可限制实际 Transport 并发，预取失败不打断可见阅读。
+- HTTP 模式下 `jmimg` 未命中只返回错误，不回退 mock 或阻塞协议线程；`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，最终失败展示手动重试，离线图片不调用在线加载。
 - `ReaderImageCache` 默认最多 32 张、总计 32 MiB，按 LRU 淘汰并拒绝单张超限图片；`ReaderDiskCache` 使用应用缓存目录的 `reader-images` 和 `reader_image_cache` 索引，默认上限 256 MiB，记录大小、校验值和访问顺序，文件经唯一 `.part` 与原子重命名提交。
 - 在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，异步预取的磁盘操作进入阻塞任务池；读取校验 canonicalize、大小和校验值，损坏、缺文件和路径逃逸会失效并回源，`offline-*` 仍只读受控下载文件。
 - 设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示与清理缓存；清理代次和磁盘操作锁阻止旧 Transport 写回，只删除在线阅读缓存，不影响下载、离线、收藏或阅读进度。
@@ -214,6 +216,7 @@ pnpm tauri build --debug --bundles app
 - 多页阅读图片、页码、前后章导航、返回详情、空图片和窄窗口阅读布局已通过 macOS 人工验收。
 - 在线阅读快速滚动、前后章切换、非首页进度恢复，以及离线图片与导航回归已通过 macOS 人工验收；预取范围、双并发、代次隔离和 LRU 缓存具有 Rust 与 React 自动化覆盖。
 - 阅读缩放按钮、适应宽度、100% 重置、快捷键、横向滚动、偏好保留和离线回归已通过 macOS 桌面人工验收；强制移动布局预览和后续缩放体验优化暂缓。
+- 本地 HTTP 章节与 SVG 阅读、缓存未命中异步重试、正式章节下载和离线阅读已通过 macOS 人工验收。
 - 阅读缓存重启复用、设置页占用展示、清理后归零、在线缓存重建，以及下载、收藏、最近阅读和离线数据隔离已通过 macOS 人工验收。
 - 正式章节下载创建、进度展示、取消和断点重试已通过 macOS 人工验收；重启与文件对账具有 Rust 自动化覆盖。
 - 多章节连续提交、持久化排队位次、排队取消后重试、运行取消和完成后自动接续已通过 macOS 人工验收。

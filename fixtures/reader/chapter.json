@@ -1,0 +1,23 @@
+{
+  "id": "100002-chapter-001",
+  "catalogId": "100002",
+  "catalogTitle": "HTTP Reader Fixture",
+  "author": "Fixture Team",
+  "title": "Binary reader transport",
+  "pages": [
+    {
+      "id": "100002-chapter-001-page-001",
+      "imageId": "reader-100002-chapter-001-page-001"
+    },
+    {
+      "id": "100002-chapter-001-page-002",
+      "imageId": "reader-100002-chapter-001-page-002"
+    },
+    {
+      "id": "100002-chapter-001-page-003",
+      "imageId": "reader-100002-chapter-001-page-003"
+    }
+  ],
+  "previousChapter": null,
+  "nextChapter": null
+}

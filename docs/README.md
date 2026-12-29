@@ -20,6 +20,7 @@ JMComic-tauri 是独立的 Windows、macOS、Android、iOS 漫画阅读客户端
 - [目标架构](architecture.md)：技术边界、模块划分、IPC、平台端口、存储、安全和平台约束。
 - [产品与平台行为基线](behavior-baseline.md)：功能范围、共同行为、平台差异和验收要求。
 - [四端交付计划](delivery-plan.md)：实施顺序、测试策略、发布门槛和风险。
+- [阅读 HTTP 契约](reader-protocol.md)：本地阅读 mock、二进制图片、缓存重试和脱敏 fixture。
 - [框架初始化记录](framework-scaffold.md)：模板、实际版本、初始化命令、验证结果和移动端环境阻断。
 
 ## 文档维护约定

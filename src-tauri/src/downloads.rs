@@ -6,18 +6,18 @@ use std::{
     time::Duration,
 };
 
-use jmcomic_core::{
-    download::{ChapterDownloadProgress, ChapterDownloadTask, DownloadService},
-    reader::MockReaderTransport,
-};
+use jmcomic_core::download::{ChapterDownloadProgress, ChapterDownloadTask, DownloadService};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tokio::sync::Mutex;
 
-use crate::error::CommandError;
+use crate::{
+    error::CommandError,
+    transport::{PlatformReaderTransport, reader_transport},
+};
 
 pub const CHAPTER_DOWNLOAD_EVENT: &str = "chapter-download-progress";
 
-type PlatformDownloadService = DownloadService<MockReaderTransport>;
+type PlatformDownloadService = DownloadService<PlatformReaderTransport>;
 
 struct ActiveDownload {
     task_id: String,
@@ -180,7 +180,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let service = Arc::new(PlatformDownloadService::new(
         data_dir.join("poc.sqlite"),
         data_dir.join("chapter-downloads"),
-        MockReaderTransport::with_delay(Duration::from_secs(1)),
+        reader_transport(Duration::from_secs(1))?,
     ));
     service.recover_interrupted()?;
     app.manage(DownloadManager {

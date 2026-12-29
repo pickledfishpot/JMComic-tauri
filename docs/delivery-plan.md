@@ -112,7 +112,7 @@ React 按钮
 
 - 目录模块已建立异步 `CatalogTransport`，内存 fixture 与 `HttpCatalogTransport` 均可通过同一 `CatalogService` 查询。
 - `CatalogDetail` 与 `ChapterSummary` 已建立，支持有序章节、空章节、未知 ID 和章节字符串 ID 校验；尚未包含真实 JM 详情字段。
-- `ReaderService` 与 `ReaderTransport` 已建立 mock 阅读数据，包含有序图片、空图片和前后章摘要；预取计划覆盖当前页、前向 8 页、后向 2 页和页码边界，`ReaderImageCache` 提供 32 张/32 MiB 的 LRU 内存缓存，`ReaderDiskCache` 提供 256 MiB 持久化 LRU、校验与损坏恢复。Tauri 已限制最多 2 个实际预取请求、隔离过期代次并实现“内存 → 磁盘 → Transport”读取；HTTP ReaderTransport 和真实图片页尚未接入。
+- `ReaderService` 与 `ReaderTransport` 已建立 mock 阅读数据，包含有序图片、空图片和前后章摘要；`HttpReaderTransport` 已实现章节 JSON、二进制 SVG、参数编码、超时、大小和 Content-Type 契约，阅读器与下载通过 `JMCOMIC_READER_BASE_URL` 共享选择。预取计划覆盖当前页、前向 8 页、后向 2 页和页码边界，`ReaderImageCache` 提供 32 张/32 MiB 的 LRU 内存缓存，`ReaderDiskCache` 提供 256 MiB 持久化 LRU、校验与损坏恢复。Tauri 已限制最多 2 个实际预取请求、隔离过期代次并实现“内存 → 磁盘 → Transport”读取；HTTP 图片未命中由可见组件异步加载后重试。真实 JM 阅读协议尚未接入。
 - 本地 HTTP mock 契约已覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；测试 server 只在测试进程中运行。
 - Tauri 可通过 `JMCOMIC_CATALOG_BASE_URL` 选择本地 HTTP mock，未配置时保留内存 fixture；真实 JM 目录协议、认证和重试尚未接入。
 - `DownloadService` 已建立正式多章节下载队列与 schema v7，支持幂等创建、持久化 FIFO、单活动章节自动推进、排队/运行暂停与取消、失败重试和暂停恢复到队尾、完整页断点、原子提交和文件/数据库对账；重启保留 queued 并恢复调度，paused 保持暂停，仅将 running 中断标记为失败。completed/failed/cancelled/paused 支持幂等删除、残留 `.part` 清理、缺文件索引清理和受控目录校验，删除后离线入口动态失效。页内并发和真实图片下载尚未接入。
@@ -162,6 +162,7 @@ React 按钮
 - 目录搜索页已通过独立 `CatalogService` 接入目录查询，支持标题、作者、标签、空结果和错误状态；可配置本地 HTTP mock，真实 JM 目录 Transport 尚未接入。
 - `/library/:id` 已接入详情、简介和有序章节，支持空章节与错误重试；目录卡片、返回搜索导航和 macOS 人工验收均已通过。
 - `/reader/:chapterId` 与 `/offline/:chapterId` 已接入竖向多页图片、页码、空图片、错误重试和前后章导航；懒加载、预取、缓存、进度恢复的自动化与 macOS 人工验收已通过。在线/离线共用 50%–200% 缩放、适应宽度、快捷键和本地偏好，自动化测试与 macOS 桌面人工验收已通过；强制移动布局预览和后续缩放体验优化暂缓。
+- 本地 HTTP ReaderTransport 与脱敏 fixture 已覆盖章节、二进制图片和错误契约，阅读器与下载共用 `JMCOMIC_READER_BASE_URL`；HTTP 可见图片重试具有组件测试，本地 HTTP 阅读、下载和离线阅读的 macOS 人工验收均已通过。
 - 设置页可展示在线阅读缓存占用并清理内存、磁盘索引和文件；清理代次防止旧预取写回，下载、收藏、进度和离线数据隔离具有自动化覆盖，缓存重启复用、清理、重建和离线隔离已通过 macOS 人工验收。
 - 详情页可连续提交多个章节下载，下载页展示持久化排队位次与正式任务进度，支持排队/运行暂停与取消、暂停恢复、自动推进、断点重试和非活动任务二次确认删除；删除后文件、任务和离线入口同步清理，收藏与进度保留。下载队列、删除、暂停恢复、队列接续、重启保持暂停和暂停删除的 macOS 人工验收均已通过。
 - `/offline` 与 `/offline/:chapterId` 已接入本地图库搜索、完整文件校验、离线图片和前后章导航；自动化测试和 macOS 人工验收均已通过。
