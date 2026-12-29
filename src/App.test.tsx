@@ -8,6 +8,10 @@ import {
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import {
+  READER_ZOOM_STORAGE_KEY,
+  useReaderZoom,
+} from "./features/reader/useReaderZoom";
 import { getCatalogDetail, searchCatalog } from "./platform/catalog";
 import {
   cancelChapterDownload,
@@ -243,6 +247,8 @@ describe("desktop application", () => {
 
   beforeEach(() => {
     window.location.hash = "";
+    window.localStorage.clear();
+    useReaderZoom.setState({ zoom: "fit" });
     vi.resetAllMocks();
     mockedGetRuntimeInfo.mockResolvedValue({
       productName: "jmcomic-tauri",
@@ -757,6 +763,74 @@ describe("desktop application", () => {
       await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
     ).toBeInTheDocument();
     expect(mockedGetReaderChapter).toHaveBeenCalledWith("100002-chapter-002");
+  });
+
+  it("zooms with controls and keyboard shortcuts within bounded page widths", async () => {
+    window.location.hash = "#/reader/100002-chapter-001";
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    const output = () => document.querySelector(".reader-controls output");
+    const pages = () => document.querySelector(".reader-pages");
+    expect(output()).toHaveTextContent("适应宽度");
+    expect(pages()?.getAttribute("style")).toContain("100%");
+
+    await user.click(screen.getByRole("button", { name: "放大" }));
+    expect(output()).toHaveTextContent("125%");
+    expect(pages()?.getAttribute("style")).toContain("900px");
+    fireEvent.keyDown(window, { key: "-" });
+    expect(output()).toHaveTextContent("100%");
+    fireEvent.keyDown(window, { key: "=" });
+    expect(output()).toHaveTextContent("125%");
+    fireEvent.keyDown(window, { key: "0" });
+    expect(output()).toHaveTextContent("100%");
+
+    await user.click(screen.getByRole("button", { name: "适应宽度" }));
+    await user.click(screen.getByRole("button", { name: "缩小" }));
+    expect(output()).toHaveTextContent("75%");
+    await user.click(screen.getByRole("button", { name: "缩小" }));
+    expect(output()).toHaveTextContent("50%");
+    expect(screen.getByRole("button", { name: "缩小" })).toBeDisabled();
+    act(() => useReaderZoom.setState({ zoom: 200 }));
+    expect(output()).toHaveTextContent("200%");
+    expect(screen.getByRole("button", { name: "放大" })).toBeDisabled();
+  });
+
+  it("restores the saved zoom preference for offline reading", async () => {
+    window.localStorage.setItem(
+      READER_ZOOM_STORAGE_KEY,
+      JSON.stringify({ state: { zoom: 175 }, version: 0 }),
+    );
+    await act(async () => {
+      await useReaderZoom.persist.rehydrate();
+    });
+    window.location.hash = "#/offline/100002-chapter-001";
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(document.querySelector(".reader-controls output")).toHaveTextContent(
+      "175%",
+    );
+    expect(
+      document.querySelector(".reader-pages")?.getAttribute("style"),
+    ).toContain("1260px");
+
+    await user.click(screen.getByRole("button", { name: "100%" }));
+    expect(document.querySelector(".reader-controls output")).toHaveTextContent(
+      "100%",
+    );
+    const saved = JSON.parse(
+      window.localStorage.getItem(READER_ZOOM_STORAGE_KEY) ?? "{}",
+    );
+    expect(saved.state.zoom).toBe(100);
+    expect(mockedGetOfflineChapter).toHaveBeenCalledWith("100002-chapter-001");
+    expect(mockedGetReaderPrefetchPlan).not.toHaveBeenCalled();
   });
 
   it("limits online prefetch to two concurrent image requests", async () => {

@@ -778,12 +778,42 @@ a.catalog-card:focus-visible,
   font-size: 13px;
 }
 
+.reader-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.reader-controls button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 12px;
+}
+
+.reader-controls button[aria-pressed="true"] {
+  border-color: #91a7e8;
+  background: #35415a;
+}
+
+.reader-controls output {
+  min-width: 82px;
+  color: #c8ceda;
+  font-size: 13px;
+  text-align: center;
+}
+
 .reader-pages {
   display: grid;
+  grid-template-columns: 100%;
+  justify-items: start;
   gap: 18px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .reader-pages figure {
+  width: var(--reader-page-width, 100%);
   margin: 0;
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 8%);

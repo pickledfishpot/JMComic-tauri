@@ -161,7 +161,7 @@ React → src-tauri → jmcomic-core
 
 当前 `ReaderImageCache` 默认最多保存 32 张且总字节不超过 32 MiB，按 LRU 淘汰，单张超限不缓存。`ReaderDiskCache` 使用应用缓存目录中的独立 `reader-images` 和 schema v7 的 `reader_image_cache` 索引，默认上限 256 MiB，记录字节数、校验值与访问顺序；文件经唯一 `.part` 写入和原子重命名提交，重启后按 LRU 复用。读取校验 canonicalize 根目录、文件大小和校验值，损坏、缺文件或路径逃逸会使对应缓存失效并回源。当前磁盘格式仅接受非空 mock SVG，真实图片格式尚未接入。
 
-在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。HTTP ReaderTransport、反分割和真实图片解码仍未接入。
+在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP ReaderTransport、反分割和真实图片解码仍未接入。
 
 当前 `ReadingService` 按章节幂等保存页码、漫画元数据和 Unix 毫秒时间戳，在线与离线共用进度。React 使用 IntersectionObserver 选择最前可见页，250ms 防抖写入，恢复时只定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写；保存失败不打断阅读。最近阅读最多返回 20 条，并重新校验离线文件完整性决定续读路由。
 

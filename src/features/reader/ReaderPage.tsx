@@ -1,11 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import type { CSSProperties } from "react";
 import { errorMessage } from "../../platform/errors";
 import { getOfflineChapter, offlineKeys } from "../../platform/offline";
 import { mockImageUrl } from "../../platform/poc";
 import { getReaderChapter, readerKeys } from "../../platform/reader";
 import { useReadingProgress } from "./useReadingProgress";
 import { useReaderPrefetch } from "./useReaderPrefetch";
+import { useReaderZoom, useReaderZoomShortcuts } from "./useReaderZoom";
 
 export function ReaderPage({ offline = false }: { offline?: boolean }) {
   const params = useParams();
@@ -34,6 +36,14 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
     saveError,
   } = useReadingProgress(chapter);
   useReaderPrefetch(chapter, currentPage, offline);
+  const zoom = useReaderZoom((state) => state.zoom);
+  const setZoom = useReaderZoom((state) => state.setZoom);
+  const zoomIn = useReaderZoom((state) => state.zoomIn);
+  const zoomOut = useReaderZoom((state) => state.zoomOut);
+  useReaderZoomShortcuts(Boolean(chapter?.pages.length));
+  const readerZoomStyle = {
+    "--reader-page-width": zoom === "fit" ? "100%" : `${720 * (zoom / 100)}px`,
+  } as CSSProperties;
 
   return (
     <div className="page-stack reader-page">
@@ -91,34 +101,79 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
           </header>
 
           {chapter.pages.length ? (
-            <section className="reader-pages" aria-label="漫画页面">
-              {chapter.pages.map((page, index) => (
-                <figure
-                  key={page.id}
-                  ref={(node) => setPageElement(page.id, node)}
-                  data-page-id={page.id}
-                  data-page-index={index + 1}
+            <>
+              <div
+                className="reader-controls"
+                role="group"
+                aria-label="阅读缩放"
+              >
+                <button
+                  type="button"
+                  onClick={zoomOut}
+                  disabled={zoom === 50}
+                  aria-label="缩小"
                 >
-                  <img
-                    src={mockImageUrl(page.imageId)}
-                    alt={`${chapter.title} 第 ${index + 1} 页`}
-                    width={720}
-                    height={960}
-                    loading={
-                      index === 0 || page.id === restorePageId
-                        ? "eager"
-                        : "lazy"
-                    }
-                    decoding="async"
-                    onLoad={() => notifyPageLoaded(page.id)}
-                    onError={() => notifyPageLoaded(page.id)}
-                  />
-                  <figcaption>
-                    第 {index + 1} / {chapter.pages.length} 页
-                  </figcaption>
-                </figure>
-              ))}
-            </section>
+                  −
+                </button>
+                <output aria-live="polite">
+                  {zoom === "fit" ? "适应宽度" : `${zoom}%`}
+                </output>
+                <button
+                  type="button"
+                  onClick={zoomIn}
+                  disabled={zoom === 200}
+                  aria-label="放大"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom("fit")}
+                  aria-pressed={zoom === "fit"}
+                >
+                  适应宽度
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoom(100)}
+                  aria-pressed={zoom === 100}
+                >
+                  100%
+                </button>
+              </div>
+              <section
+                className="reader-pages"
+                aria-label="漫画页面"
+                style={readerZoomStyle}
+              >
+                {chapter.pages.map((page, index) => (
+                  <figure
+                    key={page.id}
+                    ref={(node) => setPageElement(page.id, node)}
+                    data-page-id={page.id}
+                    data-page-index={index + 1}
+                  >
+                    <img
+                      src={mockImageUrl(page.imageId)}
+                      alt={`${chapter.title} 第 ${index + 1} 页`}
+                      width={720}
+                      height={960}
+                      loading={
+                        index === 0 || page.id === restorePageId
+                          ? "eager"
+                          : "lazy"
+                      }
+                      decoding="async"
+                      onLoad={() => notifyPageLoaded(page.id)}
+                      onError={() => notifyPageLoaded(page.id)}
+                    />
+                    <figcaption>
+                      第 {index + 1} / {chapter.pages.length} 页
+                    </figcaption>
+                  </figure>
+                ))}
+              </section>
+            </>
           ) : (
             <section className="empty-state">
               <h2>本章节暂无图片</h2>
