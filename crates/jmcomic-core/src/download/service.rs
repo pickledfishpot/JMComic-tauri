@@ -89,6 +89,28 @@ impl<T: ReaderTransport> DownloadService<T> {
         Ok(Some(task))
     }
 
+    pub fn pause_queued(&self, task_id: &str) -> Result<Option<ChapterDownloadTask>, CoreError> {
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction()?;
+        let changed = transaction.execute(
+            "UPDATE chapter_download_task SET status = 'paused'
+             WHERE task_id = ?1 AND status IN ('queued', 'paused')",
+            [task_id],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        transaction.execute(
+            "UPDATE chapter_download_page SET status = 'paused'
+             WHERE task_id = ?1 AND status != 'completed'",
+            [task_id],
+        )?;
+        recount(&transaction, task_id)?;
+        let task = self.task_from_connection(&transaction, task_id)?;
+        transaction.commit()?;
+        Ok(Some(task))
+    }
+
     pub async fn delete(&self, task_id: &str) -> Result<Option<ChapterDownloadTask>, CoreError> {
         let task = match self.task(task_id) {
             Ok(task) => task,
@@ -144,8 +166,19 @@ impl<T: ReaderTransport> DownloadService<T> {
         should_cancel: impl Fn() -> bool + Send + Sync,
         progress: impl Fn(ChapterDownloadProgress) + Send + Sync,
     ) -> Result<ChapterDownloadTask, CoreError> {
+        self.download_with_pause(task_id, should_cancel, || false, progress)
+            .await
+    }
+
+    pub async fn download_with_pause(
+        &self,
+        task_id: &str,
+        should_cancel: impl Fn() -> bool + Send + Sync,
+        should_pause: impl Fn() -> bool + Send + Sync,
+        progress: impl Fn(ChapterDownloadProgress) + Send + Sync,
+    ) -> Result<ChapterDownloadTask, CoreError> {
         let result = self
-            .download_inner(task_id, &should_cancel, &progress)
+            .download_inner(task_id, &should_cancel, &should_pause, &progress)
             .await;
         match result {
             Ok(()) => {
@@ -154,10 +187,10 @@ impl<T: ReaderTransport> DownloadService<T> {
                 self.task(task_id)
             }
             Err(error) => {
-                let status = if matches!(error, CoreError::Cancelled) {
-                    DownloadStatus::Cancelled
-                } else {
-                    DownloadStatus::Failed
+                let status = match &error {
+                    CoreError::Cancelled => DownloadStatus::Cancelled,
+                    CoreError::Paused => DownloadStatus::Paused,
+                    _ => DownloadStatus::Failed,
                 };
                 self.mark_interrupted(task_id, status)?;
                 self.emit(task_id, None, &progress)?;
@@ -170,6 +203,7 @@ impl<T: ReaderTransport> DownloadService<T> {
         &self,
         task_id: &str,
         should_cancel: &(impl Fn() -> bool + Send + Sync),
+        should_pause: &(impl Fn() -> bool + Send + Sync),
         progress: &(impl Fn(ChapterDownloadProgress) + Send + Sync),
     ) -> Result<(), CoreError> {
         let task = self.task(task_id)?;
@@ -187,6 +221,9 @@ impl<T: ReaderTransport> DownloadService<T> {
             if should_cancel() {
                 return Err(CoreError::Cancelled);
             }
+            if should_pause() {
+                return Err(CoreError::Paused);
+            }
 
             self.set_page_status(task_id, &page.page_id, DownloadStatus::Running)?;
             let image = self.transport.image(&page.image_id).await?;
@@ -198,6 +235,9 @@ impl<T: ReaderTransport> DownloadService<T> {
             if should_cancel() {
                 return Err(CoreError::Cancelled);
             }
+            if should_pause() {
+                return Err(CoreError::Paused);
+            }
 
             let parent = final_path
                 .parent()
@@ -207,6 +247,9 @@ impl<T: ReaderTransport> DownloadService<T> {
             tokio::fs::write(&part_path, image.bytes).await?;
             if should_cancel() {
                 return Err(CoreError::Cancelled);
+            }
+            if should_pause() {
+                return Err(CoreError::Paused);
             }
             tokio::fs::rename(part_path, final_path).await?;
             self.mark_page_completed(task_id, &page.page_id)?;
@@ -274,7 +317,9 @@ impl<T: ReaderTransport> DownloadService<T> {
                         .pages_from_connection(&transaction, &chapter.id)?
                         .iter()
                         .any(|page| !self.page_path(&task, page.page_index).exists()),
-                    DownloadStatus::Failed | DownloadStatus::Cancelled => true,
+                    DownloadStatus::Failed | DownloadStatus::Cancelled | DownloadStatus::Paused => {
+                        true
+                    }
                     DownloadStatus::Queued | DownloadStatus::Running => false,
                 };
                 if should_start {
@@ -556,6 +601,7 @@ fn status_str(status: DownloadStatus) -> &'static str {
         DownloadStatus::Completed => "completed",
         DownloadStatus::Cancelled => "cancelled",
         DownloadStatus::Failed => "failed",
+        DownloadStatus::Paused => "paused",
     }
 }
 
@@ -566,6 +612,7 @@ fn parse_status(value: &str) -> Result<DownloadStatus, CoreError> {
         "completed" => Ok(DownloadStatus::Completed),
         "cancelled" => Ok(DownloadStatus::Cancelled),
         "failed" => Ok(DownloadStatus::Failed),
+        "paused" => Ok(DownloadStatus::Paused),
         _ => Err(CoreError::InvalidData(format!(
             "unknown download status {value}"
         ))),
@@ -579,6 +626,7 @@ fn parse_status_sql(value: &str) -> rusqlite::Result<DownloadStatus> {
         "completed" => Ok(DownloadStatus::Completed),
         "cancelled" => Ok(DownloadStatus::Cancelled),
         "failed" => Ok(DownloadStatus::Failed),
+        "paused" => Ok(DownloadStatus::Paused),
         _ => Err(rusqlite::Error::InvalidQuery),
     }
 }

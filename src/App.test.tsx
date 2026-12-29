@@ -15,6 +15,8 @@ import {
   downloadChapter,
   getChapterDownloads,
   onChapterDownloadProgress,
+  pauseChapterDownload,
+  resumeChapterDownload,
 } from "./platform/downloads";
 import { getOfflineChapter, searchOffline } from "./platform/offline";
 import {
@@ -89,6 +91,8 @@ vi.mock("./platform/downloads", () => ({
   downloadChapter: vi.fn(),
   getChapterDownloads: vi.fn(),
   onChapterDownloadProgress: vi.fn(),
+  pauseChapterDownload: vi.fn(),
+  resumeChapterDownload: vi.fn(),
   chapterDownloadKeys: { snapshot: ["chapter-downloads", "snapshot"] },
 }));
 
@@ -138,6 +142,8 @@ const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
 const mockedDownloadChapter = vi.mocked(downloadChapter);
 const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
 const mockedDeleteChapterDownload = vi.mocked(deleteChapterDownload);
+const mockedPauseChapterDownload = vi.mocked(pauseChapterDownload);
+const mockedResumeChapterDownload = vi.mocked(resumeChapterDownload);
 const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
 const mockedSearchOffline = vi.mocked(searchOffline);
 const mockedGetOfflineChapter = vi.mocked(getOfflineChapter);
@@ -289,6 +295,12 @@ describe("desktop application", () => {
     });
     mockedCancelChapterDownload.mockResolvedValue(undefined);
     mockedDeleteChapterDownload.mockResolvedValue(completedDownloadTask);
+    mockedPauseChapterDownload.mockResolvedValue(undefined);
+    mockedResumeChapterDownload.mockResolvedValue({
+      ...completedDownloadTask,
+      status: "queued",
+      completedPages: 0,
+    });
   });
 
   it("opens the library by default", async () => {
@@ -450,6 +462,39 @@ describe("desktop application", () => {
     expect(mockedCancelChapterDownload).toHaveBeenCalledWith(
       "100002-chapter-002",
     );
+  });
+
+  it("pauses an active download and resumes a paused chapter", async () => {
+    mockedGetChapterDownloads.mockResolvedValue([
+      {
+        ...completedDownloadTask,
+        status: "running",
+        completedPages: 1,
+      },
+      {
+        ...completedDownloadTask,
+        taskId: "100002-chapter-002",
+        chapterId: "100002-chapter-002",
+        title: "Async transports",
+        status: "paused",
+        completedPages: 1,
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "下载" }));
+    expect(await screen.findByText("已暂停")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "暂停" }));
+    expect(mockedPauseChapterDownload).toHaveBeenCalledWith(
+      "100002-chapter-001",
+    );
+
+    await user.click(screen.getByRole("button", { name: "恢复" }));
+    expect(mockedResumeChapterDownload).toHaveBeenCalledWith(
+      "100002-chapter-002",
+    );
+    expect(screen.getByRole("button", { name: "删除" })).toBeInTheDocument();
   });
 
   it("cancels active and retries failed chapter downloads", async () => {

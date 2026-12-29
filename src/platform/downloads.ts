@@ -23,6 +23,16 @@ export function cancelChapterDownload(taskId: string): Promise<void> {
   return invoke<void>("cancel_chapter_download", { taskId });
 }
 
+export function pauseChapterDownload(taskId: string): Promise<void> {
+  return invoke<void>("pause_chapter_download", { taskId });
+}
+
+export function resumeChapterDownload(
+  chapterId: string,
+): Promise<ChapterDownloadTask> {
+  return invoke<ChapterDownloadTask>("resume_chapter_download", { chapterId });
+}
+
 export function deleteChapterDownload(
   taskId: string,
 ): Promise<ChapterDownloadTask | null> {

@@ -22,6 +22,7 @@ type PlatformDownloadService = DownloadService<MockReaderTransport>;
 struct ActiveDownload {
     task_id: String,
     cancel: Arc<AtomicBool>,
+    pause: Arc<AtomicBool>,
 }
 
 struct QueueState {
@@ -81,6 +82,22 @@ impl DownloadManager {
         Err(CommandError::new("not_found", "下载任务不存在或已结束"))
     }
 
+    async fn pause(&self, app: AppHandle, task_id: &str) -> Result<(), CommandError> {
+        let queue = self.queue.lock().await;
+        if let Some(active) = queue.active.as_ref()
+            && active.task_id == task_id
+        {
+            active.pause.store(true, Ordering::SeqCst);
+            return Ok(());
+        }
+
+        if let Some(task) = self.service.pause_queued(task_id)? {
+            let _ = app.emit(CHAPTER_DOWNLOAD_EVENT, ChapterDownloadProgress::from(&task));
+            return Ok(());
+        }
+        Err(CommandError::new("not_found", "下载任务不存在或已完成"))
+    }
+
     async fn delete(&self, task_id: &str) -> Result<Option<ChapterDownloadTask>, CommandError> {
         let _submission = self.submission.lock().await;
         let queue = self.queue.lock().await;
@@ -109,12 +126,14 @@ async fn run_queue(
             match service.next_queued() {
                 Ok(Some(task)) => {
                     let cancel = Arc::new(AtomicBool::new(false));
+                    let pause = Arc::new(AtomicBool::new(false));
                     let task_id = task.task_id.clone();
                     queue.active = Some(ActiveDownload {
                         task_id: task_id.clone(),
                         cancel: Arc::clone(&cancel),
+                        pause: Arc::clone(&pause),
                     });
-                    Some((task_id, cancel))
+                    Some((task_id, cancel, pause))
                 }
                 Ok(None) => {
                     queue.active = None;
@@ -129,15 +148,16 @@ async fn run_queue(
                 }
             }
         };
-        let Some((task_id, cancel)) = next else {
+        let Some((task_id, cancel, pause)) = next else {
             break;
         };
 
         let progress_app = app.clone();
         let _ = service
-            .download(
+            .download_with_pause(
                 &task_id,
                 move || cancel.load(Ordering::SeqCst),
+                move || pause.load(Ordering::SeqCst),
                 move |event| {
                     let _ = progress_app.emit(CHAPTER_DOWNLOAD_EVENT, &event);
                 },
@@ -203,6 +223,24 @@ pub async fn cancel_chapter_download(
     state: State<'_, DownloadManager>,
 ) -> Result<(), CommandError> {
     state.cancel(app, &task_id).await
+}
+
+#[tauri::command]
+pub async fn pause_chapter_download(
+    task_id: String,
+    app: AppHandle,
+    state: State<'_, DownloadManager>,
+) -> Result<(), CommandError> {
+    state.pause(app, &task_id).await
+}
+
+#[tauri::command]
+pub async fn resume_chapter_download(
+    chapter_id: String,
+    app: AppHandle,
+    state: State<'_, DownloadManager>,
+) -> Result<ChapterDownloadTask, CommandError> {
+    state.start(app, chapter_id).await
 }
 
 #[tauri::command]

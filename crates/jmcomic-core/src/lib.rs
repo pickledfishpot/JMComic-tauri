@@ -39,6 +39,8 @@ pub enum CoreError {
     UnsupportedSchema(u32),
     #[error("download cancelled")]
     Cancelled,
+    #[error("download paused")]
+    Paused,
     #[error("database error: {0}")]
     Database(#[from] rusqlite::Error),
     #[error("JSON error: {0}")]

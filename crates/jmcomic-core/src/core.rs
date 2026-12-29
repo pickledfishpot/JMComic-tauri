@@ -280,6 +280,7 @@ impl DownloadStatus {
             Self::Completed => "completed",
             Self::Cancelled => "cancelled",
             Self::Failed => "failed",
+            Self::Paused => "paused",
         }
     }
 }
@@ -291,6 +292,7 @@ fn parse_status(value: &str) -> Result<DownloadStatus, rusqlite::Error> {
         "completed" => Ok(DownloadStatus::Completed),
         "cancelled" => Ok(DownloadStatus::Cancelled),
         "failed" => Ok(DownloadStatus::Failed),
+        "paused" => Ok(DownloadStatus::Paused),
         _ => Err(rusqlite::Error::InvalidQuery),
     }
 }

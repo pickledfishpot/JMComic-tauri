@@ -19,6 +19,7 @@ pub enum DownloadStatus {
     Completed,
     Cancelled,
     Failed,
+    Paused,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

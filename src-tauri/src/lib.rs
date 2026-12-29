@@ -77,6 +77,8 @@ pub fn run() {
             downloads::chapter_downloads,
             downloads::download_chapter,
             downloads::cancel_chapter_download,
+            downloads::pause_chapter_download,
+            downloads::resume_chapter_download,
             downloads::delete_chapter_download,
             offline::offline_search,
             offline::offline_chapter,

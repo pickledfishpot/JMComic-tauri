@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：39 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载提交与排队取消、下载删除确认、收藏搜索与取消、下载与图库、阅读预取双并发、恢复目标 eager、缓存占用与清理、阅读进度、最近阅读、错误状态和 PoC 交互。
-- Rust workspace：103 个测试通过，其中 core 95 个、Tauri 8 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v7 升级、下载 FIFO 与恢复、终态删除与缺文件清理、预取范围与全局并发、内存/磁盘 LRU、损坏与路径校验、清理竞态与隔离、阅读进度、收藏幂等、登录会话和路径安全检查。
+- React：40 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载提交、暂停恢复与排队取消、下载删除确认、收藏搜索与取消、下载与图库、阅读预取双并发、恢复目标 eager、缓存占用与清理、阅读进度、最近阅读、错误状态和 PoC 交互。
+- Rust workspace：106 个测试通过，其中 core 98 个、Tauri 8 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v7 升级、下载 FIFO 与恢复、排队/运行暂停、暂停恢复与删除、缺文件清理、预取范围与全局并发、内存/磁盘 LRU、损坏与路径校验、清理竞态与隔离、阅读进度、收藏幂等、登录会话和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -165,11 +165,11 @@ pnpm quality
 正式多章节下载队列：
 
 - 共享 `poc.sqlite` 使用 schema v7，包含 `chapter_download_task`、`chapter_download_page`、漫画标题/作者元数据、持久化 `queue_order` 和 `reader_image_cache` 索引；v1/v2/v5/v6 可升级且保留既有数据，高版本 schema 拒绝启动，连接设置 5 秒 `busy_timeout`。
-- `DownloadService` 以章节 ID 幂等创建任务，新任务与重试进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行下载，当前任务完成、取消或失败后自动推进队列，空章节不能创建任务；桌面 mock 每页延迟 1 秒，便于人工验收进度、排队位次和取消。
+- `DownloadService` 以章节 ID 幂等创建任务，新任务、重试和暂停恢复进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行下载，当前任务完成、暂停、取消或失败后自动推进队列，空章节不能创建任务；桌面 mock 每页延迟 1 秒，便于人工验收进度、暂停和取消。
 - 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用 `.svg.part` 和原子重命名，不向 React 暴露本地路径。
-- 支持排队任务直接取消、运行任务取消、失败或取消后的显式重试、完整页断点、缺失文件重下，以及重命名后数据库未提交的对账；重启保留 queued 任务并自动恢复调度，仅将 running 中断标记为 failed。暂停和页内并发尚未实现。
-- `delete_chapter_download` 对终态任务幂等删除，Tauri 与提交、重试和 worker 活动检查互斥；core 校验受控目录后删除章节文件、残留 `.part` 和任务记录，缺文件仍允许索引清理，queued/running 必须先取消。删除后收藏与进度保留，离线入口动态失效。
-- 详情页下载按钮通过 `download_chapter` 连续提交任务，下载页通过 `chapter_downloads` 展示排队位次与进度，并以 `cancel_chapter_download`、`delete_chapter_download` 和 `chapter-download-progress` 支持取消、二次确认删除与缓存失效。
+- 支持 queued 直接暂停/取消、running 通过独立标记在页面操作边界暂停/取消，失败、取消或暂停后的显式恢复与重试、完整页断点、缺失文件重下，以及重命名后数据库未提交的对账；重启保留 queued 并恢复调度，paused 保持暂停，仅将 running 中断标记为 failed。页内并发尚未实现。
+- `delete_chapter_download` 对 completed/failed/cancelled/paused 幂等删除，Tauri 与提交、重试和 worker 活动检查互斥；core 校验受控目录后删除章节文件、残留 `.part` 和任务记录，缺文件仍允许索引清理，queued/running 必须先取消。删除后收藏与进度保留，离线入口动态失效。
+- 详情页下载按钮通过 `download_chapter` 连续提交任务，下载页通过 `chapter_downloads` 展示排队位次与进度，并以 `pause_chapter_download`、`resume_chapter_download`、`cancel_chapter_download`、`delete_chapter_download` 和 `chapter-download-progress` 支持暂停恢复、取消、二次确认删除与缓存失效。
 
 本地图库与离线阅读：
 
@@ -216,6 +216,7 @@ pnpm tauri build --debug --bundles app
 - 正式章节下载创建、进度展示、取消和断点重试已通过 macOS 人工验收；重启与文件对账具有 Rust 自动化覆盖。
 - 多章节连续提交、持久化排队位次、排队取消后重试、运行取消和完成后自动接续已通过 macOS 人工验收。
 - 下载删除确认与保留、终态文件清理、活动任务先取消、离线入口失效且收藏与进度保留，以及删除后重新下载已通过 macOS 人工验收。
+- 排队暂停与恢复、运行暂停后的队列接续、完整页断点恢复、重启保持暂停和暂停任务删除已通过 macOS 人工验收。
 - 本地图库搜索、离线多页图片、前后章导航、返回图库和元数据补齐已通过 macOS 人工验收。
 - 阅读页码恢复、可见页保存、最近阅读更新和离线续读已通过 macOS 人工验收。
 - 桌面侧边栏回归、强制移动布局的顶部栏、底部导航和阅读沉浸模式已通过 macOS 人工预览。

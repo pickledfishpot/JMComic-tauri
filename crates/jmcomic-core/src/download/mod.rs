@@ -426,6 +426,93 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn queued_pause_is_idempotent_and_resume_moves_to_back() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        service.create_or_retry(SECOND_CHAPTER_ID).await.unwrap();
+
+        let paused = service.pause_queued(CHAPTER_ID).unwrap().unwrap();
+        assert_eq!(paused.status, DownloadStatus::Paused);
+        assert_eq!(
+            service.pause_queued(CHAPTER_ID).unwrap().unwrap().status,
+            DownloadStatus::Paused
+        );
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            SECOND_CHAPTER_ID
+        );
+
+        let (_, resume) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(resume);
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            SECOND_CHAPTER_ID
+        );
+        service
+            .download(SECOND_CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            CHAPTER_ID
+        );
+    }
+
+    #[tokio::test]
+    async fn running_pause_preserves_part_and_restart_keeps_paused_until_resume() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        let checks = AtomicUsize::new(0);
+
+        let error = service
+            .download_with_pause(
+                CHAPTER_ID,
+                || false,
+                || checks.fetch_add(1, Ordering::SeqCst) + 1 >= 6,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, CoreError::Paused));
+        let task = service.snapshot().unwrap().remove(0);
+        assert_eq!(task.status, DownloadStatus::Paused);
+        assert_eq!(task.completed_pages, 1);
+        assert!(page_path(&temp, 2, true).exists());
+
+        service.recover_interrupted().unwrap();
+        assert_eq!(
+            service.snapshot().unwrap()[0].status,
+            DownloadStatus::Paused
+        );
+        assert!(service.next_queued().unwrap().is_none());
+
+        let (_, resume) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(resume);
+        let task = service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(task.status, DownloadStatus::Completed);
+        assert_eq!(task.completed_pages, 3);
+    }
+
+    #[tokio::test]
+    async fn paused_task_can_be_deleted_idempotently() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        service.pause_queued(CHAPTER_ID).unwrap();
+
+        let deleted = service.delete(CHAPTER_ID).await.unwrap();
+        assert_eq!(deleted.unwrap().status, DownloadStatus::Paused);
+        assert!(service.delete(CHAPTER_ID).await.unwrap().is_none());
+        assert!(service.snapshot().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn blank_ids_and_empty_chapters_are_rejected() {
         let temp = TempDir::new().unwrap();
         let service = service(&temp);

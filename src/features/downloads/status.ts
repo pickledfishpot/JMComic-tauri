@@ -12,4 +12,10 @@ export const statusLabels: Record<DownloadStatus, string> = {
   completed: "已完成",
   cancelled: "已取消",
   failed: "失败",
+  paused: "已暂停",
 };
+
+export const deletableStatuses = new Set<DownloadStatus>([
+  ...terminalStatuses,
+  "paused",
+]);

@@ -27,6 +27,7 @@ impl From<CoreError> for CommandError {
     fn from(error: CoreError) -> Self {
         match error {
             CoreError::Cancelled => Self::new("cancelled", "下载已取消"),
+            CoreError::Paused => Self::new("paused", "下载已暂停"),
             CoreError::InvalidId(_) => Self::new("invalid_id", "资源标识不合法"),
             CoreError::InvalidInput(message) => Self::new("invalid_input", &message),
             CoreError::InvalidCredentials => Self::new("invalid_credentials", "用户名或密码错误"),

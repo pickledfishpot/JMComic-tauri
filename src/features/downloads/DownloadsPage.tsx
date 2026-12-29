@@ -6,10 +6,12 @@ import {
   deleteChapterDownload,
   downloadChapter,
   getChapterDownloads,
+  pauseChapterDownload,
+  resumeChapterDownload,
 } from "../../platform/downloads";
 import { errorMessage } from "../../platform/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
-import { statusLabels, terminalStatuses } from "./status";
+import { deletableStatuses, statusLabels } from "./status";
 
 export function DownloadsPage() {
   const queryClient = useQueryClient();
@@ -31,6 +33,14 @@ export function DownloadsPage() {
     mutationFn: (taskId: string) => cancelChapterDownload(taskId),
     onSuccess: invalidateTasks,
   });
+  const pauseMutation = useMutation({
+    mutationFn: (taskId: string) => pauseChapterDownload(taskId),
+    onSuccess: invalidateTasks,
+  });
+  const resumeMutation = useMutation({
+    mutationFn: (chapterId: string) => resumeChapterDownload(chapterId),
+    onSuccess: invalidateTasks,
+  });
   const [deleteConfirmation, setDeleteConfirmation] = useState<string>();
   const deleteMutation = useMutation({
     mutationFn: (taskId: string) => deleteChapterDownload(taskId),
@@ -40,7 +50,11 @@ export function DownloadsPage() {
     },
   });
   const actionError =
-    downloadMutation.error ?? cancelMutation.error ?? deleteMutation.error;
+    downloadMutation.error ??
+    cancelMutation.error ??
+    pauseMutation.error ??
+    resumeMutation.error ??
+    deleteMutation.error;
   const queuePositions = new Map(
     (tasks ?? [])
       .filter((task) => task.status === "queued")
@@ -52,7 +66,7 @@ export function DownloadsPage() {
       <PageHeader
         eyebrow="Downloads"
         title="下载"
-        description="多章节按提交顺序排队，支持取消、断点重试，以及终态任务和本地文件删除。"
+        description="多章节按顺序排队，支持暂停恢复、取消、断点重试，以及非活动任务和本地文件删除。"
       />
 
       {isLoading ? <p className="loading">正在读取下载任务…</p> : null}
@@ -88,12 +102,30 @@ export function DownloadsPage() {
                   <span>排队第 {queuePositions.get(task.taskId)} 位</span>
                 ) : null}
                 {task.status === "queued" || task.status === "running" ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => pauseMutation.mutate(task.taskId)}
+                      disabled={pauseMutation.isPending}
+                    >
+                      {pauseMutation.isPending ? "暂停中…" : "暂停"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => cancelMutation.mutate(task.taskId)}
+                      disabled={cancelMutation.isPending}
+                    >
+                      {cancelMutation.isPending ? "取消中…" : "取消"}
+                    </button>
+                  </>
+                ) : null}
+                {task.status === "paused" ? (
                   <button
                     type="button"
-                    onClick={() => cancelMutation.mutate(task.taskId)}
-                    disabled={cancelMutation.isPending}
+                    onClick={() => resumeMutation.mutate(task.chapterId)}
+                    disabled={resumeMutation.isPending}
                   >
-                    {cancelMutation.isPending ? "取消中…" : "取消"}
+                    {resumeMutation.isPending ? "恢复中…" : "恢复"}
                   </button>
                 ) : null}
                 {task.status === "failed" || task.status === "cancelled" ? (
@@ -105,7 +137,7 @@ export function DownloadsPage() {
                     {downloadMutation.isPending ? "重试中…" : "重试"}
                   </button>
                 ) : null}
-                {terminalStatuses.has(task.status) ? (
+                {deletableStatuses.has(task.status) ? (
                   deleteConfirmation === task.taskId ? (
                     <div
                       className="delete-confirmation"
