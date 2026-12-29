@@ -159,14 +159,17 @@ impl<T: ReaderTransport> DownloadService<T> {
             None => {
                 transaction.execute(
                     "INSERT INTO chapter_download_task (
-                       task_id, catalog_id, chapter_id, title, status, total_pages, completed_pages
-                     ) VALUES (?1, ?2, ?3, ?4, 'queued', ?5, 0)",
+                       task_id, catalog_id, chapter_id, title, status, total_pages, completed_pages,
+                       catalog_title, author
+                     ) VALUES (?1, ?2, ?3, ?4, 'queued', ?5, 0, ?6, ?7)",
                     params![
                         chapter.id,
                         chapter.catalog_id,
                         chapter.id,
                         chapter.title,
                         chapter.pages.len() as u32,
+                        chapter.catalog_title,
+                        chapter.author,
                     ],
                 )?;
                 for (index, page) in chapter.pages.iter().enumerate() {
@@ -181,6 +184,16 @@ impl<T: ReaderTransport> DownloadService<T> {
             }
             Some(status) => {
                 self.validate_saved_manifest(&transaction, chapter)?;
+                transaction.execute(
+                    "UPDATE chapter_download_task
+                     SET catalog_title = ?2, author = ?3, title = ?4 WHERE task_id = ?1",
+                    params![
+                        chapter.id,
+                        chapter.catalog_title,
+                        chapter.author,
+                        chapter.title
+                    ],
+                )?;
                 let status = parse_status(status)?;
                 let task = self.task_from_connection(&transaction, &chapter.id)?;
                 let should_start = match status {

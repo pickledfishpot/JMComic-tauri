@@ -5,6 +5,7 @@ import { PocPage } from "../features/dev/PocPage";
 import { DownloadsPage } from "../features/downloads/DownloadsPage";
 import { DetailPage } from "../features/library/DetailPage";
 import { LibraryPage } from "../features/library/LibraryPage";
+import { OfflinePage } from "../features/offline/OfflinePage";
 import { ReaderPage } from "../features/reader/ReaderPage";
 import { SettingsPage } from "../features/settings/SettingsPage";
 import { AppLayout } from "./AppLayout";
@@ -20,6 +21,8 @@ export function AppRoutes() {
           <Route path="library" element={<LibraryPage />} />
           <Route path="library/:id" element={<DetailPage />} />
           <Route path="reader/:chapterId" element={<ReaderPage />} />
+          <Route path="offline" element={<OfflinePage />} />
+          <Route path="offline/:chapterId" element={<ReaderPage offline />} />
           <Route path="downloads" element={<DownloadsPage />} />
           <Route path="settings" element={<SettingsPage />} />
           {pocEnabled ? <Route path="dev/poc" element={<PocPage />} /> : null}

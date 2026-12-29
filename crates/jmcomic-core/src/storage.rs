@@ -4,7 +4,7 @@ use rusqlite::Connection;
 
 use crate::CoreError;
 
-const SCHEMA_VERSION: u32 = 2;
+const SCHEMA_VERSION: u32 = 3;
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     if let Some(parent) = path.parent() {
@@ -39,7 +39,9 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                title TEXT NOT NULL,
                status TEXT NOT NULL,
                total_pages INTEGER NOT NULL,
-               completed_pages INTEGER NOT NULL
+               completed_pages INTEGER NOT NULL,
+               catalog_title TEXT NOT NULL DEFAULT '',
+               author TEXT NOT NULL DEFAULT ''
              );
              CREATE TABLE IF NOT EXISTS chapter_download_page (
                task_id TEXT NOT NULL,
@@ -51,6 +53,14 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                FOREIGN KEY (task_id) REFERENCES chapter_download_task(task_id) ON DELETE CASCADE
              );",
         )?;
+        if version == 2 {
+            transaction.execute_batch(
+                "ALTER TABLE chapter_download_task
+                   ADD COLUMN catalog_title TEXT NOT NULL DEFAULT '';
+                 ALTER TABLE chapter_download_task
+                   ADD COLUMN author TEXT NOT NULL DEFAULT '';",
+            )?;
+        }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         transaction.commit()?;
     }
@@ -96,5 +106,43 @@ mod tests {
             .unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         assert_eq!(title, "Mock item");
+    }
+
+    #[test]
+    fn schema_v2_adds_offline_metadata_columns() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("poc.sqlite");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE chapter_download_task (
+                   task_id TEXT PRIMARY KEY,
+                   catalog_id TEXT NOT NULL,
+                   chapter_id TEXT NOT NULL UNIQUE,
+                   title TEXT NOT NULL,
+                   status TEXT NOT NULL,
+                   total_pages INTEGER NOT NULL,
+                   completed_pages INTEGER NOT NULL
+                 );
+                 INSERT INTO chapter_download_task VALUES (
+                   '100002-chapter-001', '100002', '100002-chapter-001',
+                   'Typed commands', 'completed', 1, 1
+                 );
+                 PRAGMA user_version = 2;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = open_database(&path).unwrap();
+
+        let (catalog_title, author): (String, String) = connection
+            .query_row(
+                "SELECT catalog_title, author FROM chapter_download_task WHERE task_id = '100002-chapter-001'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(catalog_title, "");
+        assert_eq!(author, "");
     }
 }

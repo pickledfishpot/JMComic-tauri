@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：25 个测试通过，覆盖桌面导航、目录搜索、详情章节、阅读导航、正式下载创建/取消/重试、错误状态、登录会话、错误边界和 PoC 交互。
-- Rust workspace：59 个测试通过，其中 core 56 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、阅读数据、多页 SVG、schema 升级、章节下载恢复、登录会话和路径安全检查。
+- React：28 个测试通过，覆盖桌面导航、目录搜索、详情章节、在线/离线阅读导航、本地下载与图库、错误重试、登录会话、错误边界和 PoC 交互。
+- Rust workspace：66 个测试通过，其中 core 63 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、阅读数据、schema v3 升级、章节下载恢复、离线搜索与文件校验、登录会话和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -106,7 +106,7 @@ pnpm quality
 - `runtime_info` 使用 serde 返回 camelCase 结构，React 以 ts-rs 生成的 `RuntimeInfo` 类型调用。
 - `crates/jmcomic-core` 不依赖 Tauri，提供 mock Transport、目录、SQLite、图片和下载状态机。
 - `src/platform/generated/` 由 `cargo test --workspace` 自动生成，不手动编辑；`src/platform` 保留轻量 `invoke`/`listen` adapter。
-- `jmimg://localhost/<image-id>` 通过 Rust core 流式返回 mock SVG，不经过 JSON/base64；封面与不同阅读页均走同一协议。
+- `jmimg://localhost/<image-id>` 不经过 JSON/base64；封面与在线 mock 阅读页由 core 生成，`offline-*` ID 经完整清单和 canonicalize 校验后读取下载目录。
 - PoC 与正式章节下载分别管理；core 负责 `.part`、原子替换、取消、完整页恢复和持久化状态，事件类型由 ts-rs 生成。
 - 桌面依赖仅添加到 macOS、Windows、Linux target cfg；移动端不会被迫链接桌面插件。
 - single-instance 在其他插件之前注册，第二次启动时显示、取消最小化并聚焦已有 `main` 窗口。
@@ -116,7 +116,7 @@ pnpm quality
 
 桌面应用装配：
 
-- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/reader/:chapterId`、`/downloads`、`/settings` 和 `/dev/poc`。
+- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/reader/:chapterId`、`/offline`、`/offline/:chapterId`、`/downloads`、`/settings` 和 `/dev/poc`。
 - `VITE_ENABLE_POC=false` 可关闭 PoC 导航入口和路由。
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
@@ -150,11 +150,19 @@ pnpm quality
 
 正式单章下载：
 
-- 共享 `poc.sqlite` 使用 schema v2，新增 `chapter_download_task` 与 `chapter_download_page`，v1 升级保留既有 PoC 数据，高版本 schema 拒绝启动。
+- 共享 `poc.sqlite` 使用 schema v3，包含 `chapter_download_task`、`chapter_download_page` 及漫画标题/作者元数据；v1/v2 可升级且保留既有数据，高版本 schema 拒绝启动。
 - `DownloadService` 以章节 ID 幂等创建任务，Tauri 同时只允许一个活动任务，页内串行下载，空章节不能创建任务；桌面 mock 每页延迟 200ms，便于人工验收进度和取消。
 - 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用 `.svg.part` 和原子重命名，不向 React 暴露本地路径。
 - 支持取消、失败或取消后的显式重试、完整页断点、重启中断标记、缺失文件重下，以及重命名后数据库未提交的对账；并发队列和暂停尚未实现。
 - 详情页下载按钮通过 `download_chapter` 创建任务，下载页通过 `chapter_downloads` 展示进度，并以 `cancel_chapter_download` 和 `chapter-download-progress` 支持取消与缓存失效。
+
+本地图库与离线阅读：
+
+- `OfflineService` 只依赖 SQLite 和应用下载目录，不接收 Transport；`/offline` 支持按漫画、作者和章节标题搜索已完成章节。
+- 只有任务完成、全部页面记录完成、页序连续且文件仍位于下载根目录内的章节才会展示；缺页、缺失文件和路径逃逸均不可读。
+- `/offline/:chapterId` 复用竖向阅读器，提供本地图片、页码、空/错误状态和已完成章节间的前后章导航，不调用在线 `reader_chapter`。
+- `jmimg` 的 `offline-*` 分支按清单解析页码并 canonicalize 下载根目录与目标文件，不提供任意路径或任意文件夹扫描。
+- v2 旧任务的空漫画元数据以漫画 ID 和未知作者回退；新建或再次提交下载会写入完整标题与作者。
 
 macOS 已执行：
 
@@ -170,11 +178,12 @@ pnpm tauri build --debug --bundles app
 - `.app` 可启动并通过 AppleScript 正常退出。
 - `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
-- `.app` 启动后已创建 `poc.sqlite`，当前 `PRAGMA user_version` 为 `2`。
+- `.app` 启动后已创建 `poc.sqlite`，当前 `PRAGMA user_version` 为 `3`。
 - macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
 - 目录卡片进入详情、返回搜索、两组有序章节、空章节和窄窗口布局已通过 macOS 人工验收。
 - 多页阅读图片、页码、前后章导航、返回详情、空图片和窄窗口阅读布局已通过 macOS 人工验收。
 - 正式章节下载创建、进度展示、取消和断点重试已通过 macOS 人工验收；重启与文件对账具有 Rust 自动化覆盖。
+- 本地图库搜索、离线多页图片、前后章导航、返回图库和元数据补齐已通过 macOS 人工验收。
 - 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：

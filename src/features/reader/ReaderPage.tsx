@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { errorMessage } from "../../platform/errors";
+import { getOfflineChapter, offlineKeys } from "../../platform/offline";
 import { mockImageUrl } from "../../platform/poc";
 import { getReaderChapter, readerKeys } from "../../platform/reader";
 
-export function ReaderPage() {
+export function ReaderPage({ offline = false }: { offline?: boolean }) {
   const params = useParams();
   const chapterId = params.chapterId ?? "";
+  const readerBase = offline ? "/offline" : "/reader";
   const {
     data: chapter,
     error,
@@ -14,8 +16,11 @@ export function ReaderPage() {
     isFetching,
     refetch,
   } = useQuery({
-    queryKey: readerKeys.chapter(chapterId),
-    queryFn: () => getReaderChapter(chapterId),
+    queryKey: offline
+      ? offlineKeys.chapter(chapterId)
+      : readerKeys.chapter(chapterId),
+    queryFn: () =>
+      offline ? getOfflineChapter(chapterId) : getReaderChapter(chapterId),
     enabled: Boolean(chapterId),
   });
 
@@ -24,19 +29,29 @@ export function ReaderPage() {
       <Link
         className="back-link"
         to={
-          chapter
-            ? `/library/${encodeURIComponent(chapter.catalogId)}`
-            : "/library"
+          offline
+            ? "/offline"
+            : chapter
+              ? `/library/${encodeURIComponent(chapter.catalogId)}`
+              : "/library"
         }
       >
-        {chapter ? "← 返回漫画详情" : "← 返回目录搜索"}
+        {offline
+          ? "← 返回本地图库"
+          : chapter
+            ? "← 返回漫画详情"
+            : "← 返回目录搜索"}
       </Link>
 
-      {isLoading ? <p className="loading">正在读取章节…</p> : null}
+      {isLoading ? (
+        <p className="loading">
+          {offline ? "正在读取离线章节…" : "正在读取章节…"}
+        </p>
+      ) : null}
 
       {error ? (
         <section className="error-state">
-          <h1>无法加载章节</h1>
+          <h1>{offline ? "无法加载离线章节" : "无法加载章节"}</h1>
           <p role="alert">{errorMessage(error)}</p>
           <button type="button" onClick={() => refetch()} disabled={isFetching}>
             {isFetching ? "重试中…" : "重试"}
@@ -47,8 +62,11 @@ export function ReaderPage() {
       {chapter ? (
         <>
           <header className="reader-header">
-            <p className="eyebrow">Reader</p>
+            <p className="eyebrow">{offline ? "Offline reader" : "Reader"}</p>
             <h1>{chapter.title}</h1>
+            <p>
+              {chapter.catalogTitle} · {chapter.author}
+            </p>
             <p>
               章节 ID {chapter.id} · 共 {chapter.pages.length} 页
             </p>
@@ -73,14 +91,18 @@ export function ReaderPage() {
           ) : (
             <section className="empty-state">
               <h2>本章节暂无图片</h2>
-              <p>可以返回详情选择其他章节。</p>
+              <p>
+                {offline
+                  ? "可以返回本地图库选择其他章节。"
+                  : "可以返回详情选择其他章节。"}
+              </p>
             </section>
           )}
 
           <nav className="reader-navigation" aria-label="章节导航">
             {chapter.previousChapter ? (
               <Link
-                to={`/reader/${encodeURIComponent(chapter.previousChapter.id)}`}
+                to={`${readerBase}/${encodeURIComponent(chapter.previousChapter.id)}`}
               >
                 ← 上一章：{chapter.previousChapter.title}
               </Link>
@@ -89,7 +111,7 @@ export function ReaderPage() {
             )}
             {chapter.nextChapter ? (
               <Link
-                to={`/reader/${encodeURIComponent(chapter.nextChapter.id)}`}
+                to={`${readerBase}/${encodeURIComponent(chapter.nextChapter.id)}`}
               >
                 下一章：{chapter.nextChapter.title} →
               </Link>

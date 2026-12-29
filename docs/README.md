@@ -2,7 +2,7 @@
 
 JMComic-tauri 是独立的 Windows、macOS、Android、iOS 漫画阅读客户端。本文档目录记录产品边界、目标架构、行为基线和四端交付计划。
 
-当前状态：**桌面应用装配、mock 登录会话、目录搜索、详情章节、最小阅读器、正式单章下载与独立 PoC，尚无真实 JM 上游业务。** 下载页支持单任务串行下载、进度、取消和断点重试；共享 SQLite schema v2 持久化章节与页面状态，支持重启对账和缺失文件修复。目录 Transport 可使用内存 fixture 或本地 HTTP mock，macOS 会话秘密存入 Keychain。Windows 和移动端环境验证暂缓。详见[框架初始化记录](framework-scaffold.md)。
+当前状态：**桌面应用装配、mock 登录会话、目录搜索、详情章节、阅读器、正式单章下载、本地图库与独立 PoC，尚无真实 JM 上游业务。** `/offline` 只展示文件完整的已下载章节，支持漫画、作者和章节标题搜索；`/offline/:chapterId` 复用竖向阅读器并通过受控协议读取本地文件，不依赖 Transport。共享 SQLite schema v3 支持任务持久化、重启对账、文件修复和离线元数据。Windows 和移动端环境验证暂缓。详见[框架初始化记录](framework-scaffold.md)。
 
 ## 核心决策
 

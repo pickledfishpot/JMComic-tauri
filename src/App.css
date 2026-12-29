@@ -712,7 +712,7 @@ a.catalog-card:focus-visible,
   font-size: clamp(26px, 4vw, 34px);
 }
 
-.reader-header > p:last-child {
+.reader-header > p:not(.eyebrow) {
   margin: 10px 0 0;
   color: #969eac;
   font-size: 13px;

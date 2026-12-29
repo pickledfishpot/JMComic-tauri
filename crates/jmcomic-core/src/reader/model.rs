@@ -17,6 +17,8 @@ pub struct ReaderPage {
 pub struct ReaderChapter {
     pub id: String,
     pub catalog_id: String,
+    pub catalog_title: String,
+    pub author: String,
     pub title: String,
     pub pages: Vec<ReaderPage>,
     pub previous_chapter: Option<ChapterSummary>,

@@ -45,10 +45,13 @@ impl ReaderTransport for MockReaderTransport {
                 image_id: format!("reader-{}-page-{page:03}", fixture.id),
             })
             .collect();
+        let (catalog_title, author) = catalog_metadata(fixture.catalog_id);
 
         Ok(ReaderChapter {
             id: fixture.id.to_owned(),
             catalog_id: fixture.catalog_id.to_owned(),
+            catalog_title: catalog_title.to_owned(),
+            author: author.to_owned(),
             title: fixture.title.to_owned(),
             pages,
             previous_chapter: fixture.previous.map(|previous| {
@@ -93,6 +96,14 @@ pub(crate) fn mock_reader_image(id: &str) -> Option<ImagePayload> {
         bytes: body.into_bytes(),
         content_type: "image/svg+xml",
     })
+}
+
+fn catalog_metadata(catalog_id: &str) -> (&'static str, &'static str) {
+    match catalog_id {
+        "100001" => ("Rust Core Handbook", "Ferris"),
+        "100002" => ("Tauri Field Guide", "WebView Team"),
+        _ => ("Offline Reader", "Library Team"),
+    }
 }
 
 fn chapter_summary(index: usize) -> ChapterSummary {

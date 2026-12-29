@@ -1,6 +1,7 @@
 mod catalog;
 mod downloads;
 mod error;
+mod offline;
 mod poc;
 mod reader;
 mod session;
@@ -64,6 +65,8 @@ pub fn run() {
             downloads::chapter_downloads,
             downloads::download_chapter,
             downloads::cancel_chapter_download,
+            offline::offline_search,
+            offline::offline_chapter,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

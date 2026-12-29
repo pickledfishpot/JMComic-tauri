@@ -9,6 +9,7 @@ import {
   getChapterDownloads,
   onChapterDownloadProgress,
 } from "./platform/downloads";
+import { getOfflineChapter, searchOffline } from "./platform/offline";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
 import { getReaderChapter } from "./platform/reader";
 import { getRuntimeInfo } from "./platform/runtime";
@@ -16,6 +17,15 @@ import { getSession, login, logout } from "./platform/session";
 
 vi.mock("./platform/runtime", () => ({
   getRuntimeInfo: vi.fn(),
+}));
+
+vi.mock("./platform/offline", () => ({
+  getOfflineChapter: vi.fn(),
+  searchOffline: vi.fn(),
+  offlineKeys: {
+    search: (query: string) => ["offline", "search", query],
+    chapter: (id: string) => ["offline", "chapter", id],
+  },
 }));
 
 vi.mock("./platform/poc", () => ({
@@ -69,6 +79,8 @@ const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
 const mockedDownloadChapter = vi.mocked(downloadChapter);
 const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
 const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
+const mockedSearchOffline = vi.mocked(searchOffline);
+const mockedGetOfflineChapter = vi.mocked(getOfflineChapter);
 
 const authenticatedSession = {
   authenticated: true,
@@ -90,6 +102,8 @@ const tauriDetail = {
 const typedCommandsChapter = {
   id: "100002-chapter-001",
   catalogId: "100002",
+  catalogTitle: "Tauri Field Guide",
+  author: "WebView Team",
   title: "Typed commands",
   pages: [
     {
@@ -110,6 +124,8 @@ const typedCommandsChapter = {
 const asyncTransportsChapter = {
   id: "100002-chapter-002",
   catalogId: "100002",
+  catalogTitle: "Tauri Field Guide",
+  author: "WebView Team",
   title: "Async transports",
   pages: [],
   previousChapter: {
@@ -144,6 +160,8 @@ describe("desktop application", () => {
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
+    mockedSearchOffline.mockResolvedValue({ items: [], total: 0, query: "" });
+    mockedGetOfflineChapter.mockResolvedValue(typedCommandsChapter);
     mockedGetChapterDownloads.mockResolvedValue([]);
     mockedOnChapterDownloadProgress.mockResolvedValue(vi.fn());
     mockedDownloadChapter.mockResolvedValue({
@@ -457,6 +475,85 @@ describe("desktop application", () => {
       await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
     ).toBeInTheDocument();
     expect(mockedGetReaderChapter).toHaveBeenCalledTimes(2);
+  });
+
+  it("searches the offline library and navigates offline chapters", async () => {
+    mockedSearchOffline.mockResolvedValue({
+      items: [
+        {
+          chapterId: "100002-chapter-001",
+          catalogId: "100002",
+          catalogTitle: "Tauri Field Guide",
+          author: "WebView Team",
+          title: "Typed commands",
+          pageCount: 2,
+          coverImageId: "offline-100002-chapter-001-page-001",
+        },
+      ],
+      total: 1,
+      query: "webview",
+    });
+    mockedGetOfflineChapter.mockImplementation((id) =>
+      Promise.resolve(
+        id === "100002-chapter-002"
+          ? asyncTransportsChapter
+          : typedCommandsChapter,
+      ),
+    );
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "本地图库" }));
+    await user.type(await screen.findByLabelText("搜索本地图库"), "webview");
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+    expect(mockedSearchOffline).toHaveBeenCalledWith("webview");
+
+    await user.click(
+      await screen.findByRole("link", { name: "离线阅读 Typed commands" }),
+    );
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    await user.click(
+      screen.getByRole("link", { name: /下一章：Async transports/ }),
+    );
+    expect(
+      await screen.findByRole("heading", {
+        name: "Async transports",
+        level: 1,
+      }),
+    ).toBeInTheDocument();
+    expect(mockedGetOfflineChapter).toHaveBeenCalledWith("100002-chapter-002");
+    expect(mockedGetReaderChapter).not.toHaveBeenCalled();
+  });
+
+  it("shows an empty offline library", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "本地图库" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "暂无可离线阅读的章节" }),
+    ).toBeInTheDocument();
+  });
+
+  it("retries a failed offline chapter request", async () => {
+    window.location.hash = "#/offline/100002-chapter-001";
+    mockedGetOfflineChapter.mockRejectedValueOnce(new Error("offline missing"));
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "offline missing",
+    );
+    await user.click(screen.getByRole("button", { name: "重试" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(mockedGetOfflineChapter).toHaveBeenCalledTimes(2);
+    expect(mockedGetReaderChapter).not.toHaveBeenCalled();
   });
 
   it("shows catalog errors in the library", async () => {

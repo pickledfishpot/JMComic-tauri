@@ -2,4 +2,4 @@
 import type { ChapterSummary } from "./ChapterSummary";
 import type { ReaderPage } from "./ReaderPage";
 
-export type ReaderChapter = { id: string, catalogId: string, title: string, pages: Array<ReaderPage>, previousChapter: ChapterSummary | null, nextChapter: ChapterSummary | null, };
+export type ReaderChapter = { id: string, catalogId: string, catalogTitle: string, author: string, title: string, pages: Array<ReaderPage>, previousChapter: ChapterSummary | null, nextChapter: ChapterSummary | null, };

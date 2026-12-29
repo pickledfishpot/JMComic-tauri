@@ -48,6 +48,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::catalog::setup(app)?;
     crate::reader::setup(app);
     crate::downloads::setup(app)?;
+    crate::offline::setup(app)?;
     Ok(())
 }
 
@@ -144,11 +145,15 @@ pub fn image_protocol(
     request: tauri::http::Request<Vec<u8>>,
 ) -> tauri::http::Response<Vec<u8>> {
     let cover_id = request.uri().path().trim_start_matches('/');
-    let result = context
-        .app_handle()
-        .state::<AppState>()
-        .lock_core()
-        .and_then(|core| core.image(cover_id).map_err(CommandError::from));
+    let result = if cover_id.starts_with("offline-") {
+        crate::offline::image(context.app_handle(), cover_id)
+    } else {
+        context
+            .app_handle()
+            .state::<AppState>()
+            .lock_core()
+            .and_then(|core| core.image(cover_id).map_err(CommandError::from))
+    };
 
     match result {
         Ok(image) => tauri::http::Response::builder()
