@@ -1,15 +1,36 @@
-use std::future::Future;
+use std::{future::Future, time::Duration};
 
-use crate::{CoreError, catalog::ChapterSummary};
+use crate::{CoreError, ImagePayload, catalog::ChapterSummary};
 
 use super::{ReaderChapter, ReaderPage};
 
 pub trait ReaderTransport: Send + Sync {
     fn chapter(&self, id: &str) -> impl Future<Output = Result<ReaderChapter, CoreError>> + Send;
+
+    fn image(&self, id: &str) -> impl Future<Output = Result<ImagePayload, CoreError>> + Send;
 }
 
 #[derive(Debug, Default)]
-pub struct MockReaderTransport;
+pub struct MockReaderTransport {
+    delay: Duration,
+    fail_image: bool,
+}
+
+impl MockReaderTransport {
+    pub fn with_delay(delay: Duration) -> Self {
+        Self {
+            delay,
+            fail_image: false,
+        }
+    }
+
+    pub fn with_image_failure() -> Self {
+        Self {
+            delay: Duration::ZERO,
+            fail_image: true,
+        }
+    }
+}
 
 impl ReaderTransport for MockReaderTransport {
     async fn chapter(&self, id: &str) -> Result<ReaderChapter, CoreError> {
@@ -40,6 +61,38 @@ impl ReaderTransport for MockReaderTransport {
             }),
         })
     }
+
+    async fn image(&self, id: &str) -> Result<ImagePayload, CoreError> {
+        tokio::time::sleep(self.delay).await;
+        if self.fail_image {
+            return Err(CoreError::Transport(
+                "mock reader image failure injected".into(),
+            ));
+        }
+        mock_reader_image(id).ok_or_else(|| CoreError::UnknownResource(format!("image {id}")))
+    }
+}
+
+pub(crate) fn mock_reader_image(id: &str) -> Option<ImagePayload> {
+    let image_id = id.strip_prefix("reader-")?;
+    let (_, page) = image_id.rsplit_once("-page-")?;
+    let page = page.parse::<u32>().ok()?;
+    if page == 0 {
+        return None;
+    }
+    let hue = page * 53 % 360;
+    let body = format!(
+        r##"<svg xmlns="http://www.w3.org/2000/svg" width="720" height="960" viewBox="0 0 720 960">
+  <rect width="720" height="960" rx="24" fill="hsl({hue} 35% 24%)"/>
+  <circle cx="540" cy="220" r="150" fill="hsl({hue} 55% 55%)" opacity=".45"/>
+  <text x="64" y="450" fill="#e8eaf0" font-family="system-ui" font-size="52" font-weight="700">JMComic Tauri</text>
+  <text x="64" y="525" fill="#a6acb9" font-family="system-ui" font-size="32">Reader mock page {page}</text>
+</svg>"##
+    );
+    Some(ImagePayload {
+        bytes: body.into_bytes(),
+        content_type: "image/svg+xml",
+    })
 }
 
 fn chapter_summary(index: usize) -> ChapterSummary {

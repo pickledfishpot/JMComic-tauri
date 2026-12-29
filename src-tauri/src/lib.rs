@@ -1,4 +1,5 @@
 mod catalog;
+mod downloads;
 mod error;
 mod poc;
 mod reader;
@@ -60,6 +61,9 @@ pub fn run() {
             catalog::catalog_search,
             catalog::catalog_detail,
             reader::reader_chapter,
+            downloads::chapter_downloads,
+            downloads::download_chapter,
+            downloads::cancel_chapter_download,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

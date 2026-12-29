@@ -6,7 +6,7 @@ use crate::error::CommandError;
 pub type PlatformReaderService = ReaderService<MockReaderTransport>;
 
 pub fn setup(app: &mut tauri::App) {
-    app.manage(PlatformReaderService::new(MockReaderTransport));
+    app.manage(PlatformReaderService::new(MockReaderTransport::default()));
 }
 
 #[tauri::command]

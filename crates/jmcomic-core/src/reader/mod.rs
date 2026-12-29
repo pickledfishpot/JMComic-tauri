@@ -4,6 +4,7 @@ mod transport;
 
 pub use model::{ReaderChapter, ReaderPage};
 pub use service::ReaderService;
+pub(crate) use transport::mock_reader_image;
 pub use transport::{MockReaderTransport, ReaderTransport};
 
 #[cfg(test)]
@@ -13,7 +14,7 @@ mod tests {
 
     #[tokio::test]
     async fn chapter_returns_ordered_pages_and_next_chapter() {
-        let service = ReaderService::new(MockReaderTransport);
+        let service = ReaderService::new(MockReaderTransport::default());
 
         let chapter = service.chapter(" 100002-chapter-001 ").await.unwrap();
 
@@ -32,7 +33,7 @@ mod tests {
 
     #[tokio::test]
     async fn last_chapter_only_has_previous_chapter() {
-        let service = ReaderService::new(MockReaderTransport);
+        let service = ReaderService::new(MockReaderTransport::default());
 
         let chapter = service.chapter("100002-chapter-002").await.unwrap();
 
@@ -42,7 +43,7 @@ mod tests {
 
     #[tokio::test]
     async fn chapter_can_have_no_pages() {
-        let service = ReaderService::new(MockReaderTransport);
+        let service = ReaderService::new(MockReaderTransport::default());
 
         let chapter = service.chapter("100001-chapter-003").await.unwrap();
 
@@ -52,7 +53,7 @@ mod tests {
 
     #[tokio::test]
     async fn chapter_rejects_blank_and_unknown_ids() {
-        let service = ReaderService::new(MockReaderTransport);
+        let service = ReaderService::new(MockReaderTransport::default());
 
         let blank = service.chapter(" ").await.unwrap_err();
         let unknown = service.chapter("missing").await.unwrap_err();

@@ -47,6 +47,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     crate::session::setup(app);
     crate::catalog::setup(app)?;
     crate::reader::setup(app);
+    crate::downloads::setup(app)?;
     Ok(())
 }
 

@@ -66,7 +66,7 @@
 
 ### 当前进展
 
-- 独立 core、mock Transport、SQLite schema v1、目录、测试图片和下载状态机已实现。
+- 独立 core、mock Transport、共享 SQLite schema v2、目录、测试图片和下载状态机已实现。
 - ts-rs 类型绑定、`jmimg` 自定义协议、React 目录/图片/下载进度/取消交互已接入。
 - core 已验证重开恢复、原子提交、取消保留 `.part`、schema 拒绝和路径逃逸。
 - macOS `.app` 已启动并创建真实 PoC 数据库；目录图片、下载取消、正常完成、失败重试和重启恢复五项人工 UI 验收均通过。
@@ -115,6 +115,7 @@ React 按钮
 - `ReaderService` 与 `ReaderTransport` 已建立 mock 阅读数据，包含有序图片、空图片和前后章摘要；尚未接入 HTTP ReaderTransport、真实图片页或预取策略。
 - 本地 HTTP mock 契约已覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；测试 server 只在测试进程中运行。
 - Tauri 可通过 `JMCOMIC_CATALOG_BASE_URL` 选择本地 HTTP mock，未配置时保留内存 fixture；真实 JM 目录协议、认证和重试尚未接入。
+- `DownloadService` 已建立正式单章下载与 schema v2，支持幂等创建、单任务串行、取消、失败重试、完整页断点、原子提交和文件/数据库对账；并发队列、暂停和真实图片下载尚未接入。
 
 ### 工作内容
 
@@ -157,6 +158,7 @@ React 按钮
 - 目录搜索页已通过独立 `CatalogService` 接入目录查询，支持标题、作者、标签、空结果和错误状态；可配置本地 HTTP mock，真实 JM 目录 Transport 尚未接入。
 - `/library/:id` 已接入详情、简介和有序章节，支持空章节与错误重试；目录卡片、返回搜索导航和 macOS 人工验收均已通过。
 - `/reader/:chapterId` 已接入竖向多页图片、页码、空图片、错误重试和前后章导航；自动化测试和 macOS 人工验收均已通过。
+- 详情页可创建单章下载，下载页展示正式任务进度并支持取消和断点重试；自动化测试，以及下载创建、进度、取消和断点重试的 macOS 人工验收均已通过。
 
 ### 工作内容
 

@@ -3,6 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { getCatalogDetail, searchCatalog } from "./platform/catalog";
+import {
+  cancelChapterDownload,
+  downloadChapter,
+  getChapterDownloads,
+  onChapterDownloadProgress,
+} from "./platform/downloads";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
 import { getReaderChapter } from "./platform/reader";
 import { getRuntimeInfo } from "./platform/runtime";
@@ -30,6 +36,14 @@ vi.mock("./platform/catalog", () => ({
   },
 }));
 
+vi.mock("./platform/downloads", () => ({
+  cancelChapterDownload: vi.fn(),
+  downloadChapter: vi.fn(),
+  getChapterDownloads: vi.fn(),
+  onChapterDownloadProgress: vi.fn(),
+  chapterDownloadKeys: { snapshot: ["chapter-downloads", "snapshot"] },
+}));
+
 vi.mock("./platform/reader", () => ({
   getReaderChapter: vi.fn(),
   readerKeys: { chapter: (id: string) => ["reader", "chapter", id] },
@@ -51,6 +65,10 @@ const mockedLogout = vi.mocked(logout);
 const mockedSearchCatalog = vi.mocked(searchCatalog);
 const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
 const mockedGetReaderChapter = vi.mocked(getReaderChapter);
+const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
+const mockedDownloadChapter = vi.mocked(downloadChapter);
+const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
+const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
 
 const authenticatedSession = {
   authenticated: true,
@@ -100,6 +118,15 @@ const asyncTransportsChapter = {
   },
   nextChapter: null,
 };
+const completedDownloadTask = {
+  taskId: "100002-chapter-001",
+  catalogId: "100002",
+  chapterId: "100002-chapter-001",
+  title: "Typed commands",
+  status: "completed" as const,
+  totalPages: 3,
+  completedPages: 3,
+};
 
 describe("desktop application", () => {
   beforeEach(() => {
@@ -117,6 +144,14 @@ describe("desktop application", () => {
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
+    mockedGetChapterDownloads.mockResolvedValue([]);
+    mockedOnChapterDownloadProgress.mockResolvedValue(vi.fn());
+    mockedDownloadChapter.mockResolvedValue({
+      ...completedDownloadTask,
+      status: "queued",
+      completedPages: 0,
+    });
+    mockedCancelChapterDownload.mockResolvedValue(undefined);
   });
 
   it("opens the library by default", async () => {
@@ -142,25 +177,64 @@ describe("desktop application", () => {
     expect(mockedGetRuntimeInfo).toHaveBeenCalledOnce();
   });
 
-  it("shows persisted downloads in the downloads route", async () => {
-    mockedGetPocSnapshot.mockResolvedValue({
-      catalog: [],
-      downloads: [
-        {
-          taskId: "task-1",
-          assetId: "mock-item",
-          status: "completed",
-          filePath: "/tmp/mock-item.txt",
-        },
-      ],
-    });
+  it("shows persisted chapter downloads in the downloads route", async () => {
+    mockedGetChapterDownloads.mockResolvedValue([completedDownloadTask]);
     const user = userEvent.setup();
     render(<App />);
 
     await user.click(await screen.findByRole("link", { name: "下载" }));
 
-    expect(await screen.findByText("task-1")).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("100002-chapter-001")).toBeInTheDocument();
+    expect(screen.getByText("3 / 3 页")).toBeInTheDocument();
     expect(screen.getByText("已完成")).toBeInTheDocument();
+  });
+
+  it("starts a chapter download from catalog details", async () => {
+    window.location.hash = "#/library/100002";
+    const user = userEvent.setup();
+    render(<App />);
+
+    const downloadButtons = await screen.findAllByRole("button", {
+      name: "下载",
+    });
+    await user.click(downloadButtons[0]);
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "下载任务已提交：Typed commands",
+    );
+    expect(mockedDownloadChapter).toHaveBeenCalledWith("100002-chapter-001");
+  });
+
+  it("cancels active and retries failed chapter downloads", async () => {
+    mockedGetChapterDownloads.mockResolvedValue([
+      {
+        ...completedDownloadTask,
+        status: "running",
+        completedPages: 1,
+      },
+      {
+        ...completedDownloadTask,
+        taskId: "100002-chapter-002",
+        chapterId: "100002-chapter-002",
+        title: "Async transports",
+        status: "failed",
+        completedPages: 1,
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "下载" }));
+    await user.click(await screen.findByRole("button", { name: "取消" }));
+    expect(mockedCancelChapterDownload).toHaveBeenCalledWith(
+      "100002-chapter-001",
+    );
+
+    await user.click(screen.getByRole("button", { name: "重试" }));
+    expect(mockedDownloadChapter).toHaveBeenCalledWith("100002-chapter-002");
   });
 
   it("isolates the developer PoC in its own route", async () => {

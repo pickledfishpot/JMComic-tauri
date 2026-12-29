@@ -12,6 +12,7 @@ use crate::{
         CatalogItem, DownloadProgress, DownloadRecord, DownloadStatus, ImagePayload, MockOptions,
         PocSnapshot,
     },
+    storage::open_database,
     transport::{MockTransport, Transport},
 };
 
@@ -32,33 +33,7 @@ impl PocCore<MockTransport> {
 
 impl<T: Transport> PocCore<T> {
     pub fn with_transport(database_path: &Path, transport: T) -> Result<Self, CoreError> {
-        if let Some(parent) = database_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-
-        let connection = Connection::open(database_path)?;
-        let version: u32 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-        if version > 1 {
-            return Err(CoreError::UnsupportedSchema(version));
-        }
-
-        connection.execute_batch(
-            "PRAGMA foreign_keys = ON;
-             CREATE TABLE IF NOT EXISTS catalog_item (
-               id TEXT PRIMARY KEY,
-               title TEXT NOT NULL,
-               cover_id TEXT NOT NULL
-             );
-             CREATE TABLE IF NOT EXISTS download_task (
-               task_id TEXT PRIMARY KEY,
-               asset_id TEXT NOT NULL,
-               status TEXT NOT NULL,
-               file_path TEXT
-             );",
-        )?;
-        if version == 0 {
-            connection.pragma_update(None, "user_version", 1)?;
-        }
+        let connection = open_database(database_path)?;
 
         Ok(Self {
             connection,

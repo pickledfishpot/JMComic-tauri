@@ -1,6 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { onChapterDownloadProgress } from "../../platform/downloads";
 import {
   getPocSnapshot,
   mockImageUrl,
@@ -12,6 +13,11 @@ import {
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { PocPage } from "./PocPage";
 
+vi.mock("../../platform/downloads", () => ({
+  onChapterDownloadProgress: vi.fn(),
+  chapterDownloadKeys: { snapshot: ["chapter-downloads", "snapshot"] },
+}));
+
 vi.mock("../../platform/poc", () => ({
   cancelDownload: vi.fn(),
   getPocSnapshot: vi.fn(),
@@ -21,6 +27,7 @@ vi.mock("../../platform/poc", () => ({
   startDownload: vi.fn(),
 }));
 
+const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
 const mockedGetPocSnapshot = vi.mocked(getPocSnapshot);
 const mockedOnDownloadProgress = vi.mocked(onDownloadProgress);
 const mockedRefreshCatalog = vi.mocked(refreshCatalog);
@@ -38,6 +45,7 @@ describe("PocPage", () => {
     vi.resetAllMocks();
     mockedGetPocSnapshot.mockResolvedValue({ catalog: [], downloads: [] });
     mockedOnDownloadProgress.mockResolvedValue(vi.fn());
+    mockedOnChapterDownloadProgress.mockResolvedValue(vi.fn());
     mockedImageUrl.mockImplementation((id) => `jmimg://localhost/${id}`);
   });
 

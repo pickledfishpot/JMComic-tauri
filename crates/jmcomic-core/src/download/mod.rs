@@ -1,0 +1,242 @@
+mod model;
+mod service;
+
+pub use model::{ChapterDownloadProgress, ChapterDownloadTask};
+pub use service::DownloadService;
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        path::PathBuf,
+        sync::atomic::{AtomicUsize, Ordering},
+    };
+
+    use tempfile::TempDir;
+
+    use super::*;
+    use crate::{CoreError, DownloadStatus, reader::MockReaderTransport};
+
+    const CHAPTER_ID: &str = "100002-chapter-001";
+
+    fn service(temp: &TempDir) -> DownloadService<MockReaderTransport> {
+        service_with_transport(temp, MockReaderTransport::default())
+    }
+
+    fn service_with_transport(
+        temp: &TempDir,
+        transport: MockReaderTransport,
+    ) -> DownloadService<MockReaderTransport> {
+        DownloadService::new(
+            temp.path().join("poc.sqlite"),
+            temp.path().join("downloads"),
+            transport,
+        )
+    }
+
+    fn page_path(temp: &TempDir, page: u32, part: bool) -> PathBuf {
+        let path = temp
+            .path()
+            .join("downloads/100002")
+            .join(CHAPTER_ID)
+            .join(format!("{page:04}.svg"));
+        if part {
+            path.with_extension("svg.part")
+        } else {
+            path
+        }
+    }
+
+    #[tokio::test]
+    async fn download_completes_atomically_and_is_idempotent() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        let (_, should_start) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(should_start);
+        let (_, duplicate_start) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(!duplicate_start);
+
+        let task = service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+
+        assert_eq!(task.status, DownloadStatus::Completed);
+        assert_eq!(task.completed_pages, 3);
+        for page in 1..=3 {
+            assert!(page_path(&temp, page, false).exists());
+            assert!(!page_path(&temp, page, true).exists());
+        }
+        let (_, completed_start) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(!completed_start);
+        assert_eq!(service.snapshot().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn cancellation_preserves_part_file_and_retry_resumes_completed_pages() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        let checks = AtomicUsize::new(0);
+
+        let error = service
+            .download(
+                CHAPTER_ID,
+                || checks.fetch_add(1, Ordering::SeqCst) + 1 >= 6,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, CoreError::Cancelled));
+        let task = service.snapshot().unwrap().remove(0);
+        assert_eq!(task.status, DownloadStatus::Cancelled);
+        assert_eq!(task.completed_pages, 1);
+        assert!(page_path(&temp, 1, false).exists());
+        assert!(!page_path(&temp, 2, false).exists());
+        assert!(page_path(&temp, 2, true).exists());
+
+        let (_, should_start) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(should_start);
+        let task = service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(task.status, DownloadStatus::Completed);
+        assert_eq!(task.completed_pages, 3);
+        assert!(!page_path(&temp, 2, true).exists());
+    }
+
+    #[tokio::test]
+    async fn injected_failure_is_persistent_and_retryable_after_reopen() {
+        let temp = TempDir::new().unwrap();
+        let failing = service_with_transport(&temp, MockReaderTransport::with_image_failure());
+        failing.create_or_retry(CHAPTER_ID).await.unwrap();
+
+        let error = failing
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, CoreError::Transport(_)));
+        assert_eq!(
+            failing.snapshot().unwrap()[0].status,
+            DownloadStatus::Failed
+        );
+
+        let reopened = service(&temp);
+        let (_, should_start) = reopened.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(should_start);
+        let task = reopened
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(task.status, DownloadStatus::Completed);
+    }
+
+    #[tokio::test]
+    async fn restart_marks_interrupted_work_failed_and_preserves_complete_pages() {
+        let temp = TempDir::new().unwrap();
+        let initial = service(&temp);
+        initial.create_or_retry(CHAPTER_ID).await.unwrap();
+        let checks = AtomicUsize::new(0);
+        initial
+            .download(
+                CHAPTER_ID,
+                || checks.fetch_add(1, Ordering::SeqCst) + 1 >= 4,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+        let connection = rusqlite::Connection::open(temp.path().join("poc.sqlite")).unwrap();
+        connection
+            .execute_batch(
+                "UPDATE chapter_download_task SET status = 'running';
+                 UPDATE chapter_download_page SET status = 'running'
+                 WHERE page_index = 2;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let reopened = service(&temp);
+        reopened.recover_interrupted().unwrap();
+        let task = reopened.snapshot().unwrap().remove(0);
+        assert_eq!(task.status, DownloadStatus::Failed);
+        assert_eq!(task.completed_pages, 1);
+
+        let (_, should_start) = reopened.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(should_start);
+        let task = reopened
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(task.status, DownloadStatus::Completed);
+    }
+
+    #[tokio::test]
+    async fn retry_adopts_final_file_from_crash_before_database_commit() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        let checks = AtomicUsize::new(0);
+        service
+            .download(
+                CHAPTER_ID,
+                || checks.fetch_add(1, Ordering::SeqCst) + 1 >= 6,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+        std::fs::rename(page_path(&temp, 2, true), page_path(&temp, 2, false)).unwrap();
+
+        let (task, should_start) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+
+        assert!(should_start);
+        assert_eq!(task.completed_pages, 2);
+        let task = service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(task.status, DownloadStatus::Completed);
+        assert_eq!(task.completed_pages, 3);
+    }
+
+    #[tokio::test]
+    async fn completed_task_with_missing_file_is_repaired() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        std::fs::remove_file(page_path(&temp, 2, false)).unwrap();
+
+        let (task, should_start) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+
+        assert!(should_start);
+        assert_eq!(task.status, DownloadStatus::Queued);
+        assert_eq!(task.completed_pages, 2);
+        let task = service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(task.status, DownloadStatus::Completed);
+        assert!(page_path(&temp, 2, false).exists());
+    }
+
+    #[tokio::test]
+    async fn blank_ids_and_empty_chapters_are_rejected() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+
+        let blank = service.create_or_retry(" ").await.unwrap_err();
+        let empty = service
+            .create_or_retry("100001-chapter-003")
+            .await
+            .unwrap_err();
+
+        assert!(matches!(blank, CoreError::InvalidInput(_)));
+        assert!(matches!(empty, CoreError::InvalidInput(_)));
+        assert!(service.snapshot().unwrap().is_empty());
+    }
+}

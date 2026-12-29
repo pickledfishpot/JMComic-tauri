@@ -282,6 +282,42 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+.chapter-task-row {
+  align-items: flex-start;
+}
+
+.task-details {
+  flex: 1;
+  min-width: 0;
+}
+
+.task-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  color: #969eac;
+  font-size: 12px;
+}
+
+.task-progress progress {
+  width: min(100%, 280px);
+  height: 8px;
+  accent-color: #91a7e8;
+}
+
+.task-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.task-actions button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
 .status-badge {
   flex: 0 0 auto;
   padding: 5px 9px;
@@ -602,6 +638,8 @@ a.catalog-card:focus-visible,
 }
 
 .chapter-list > li {
+  display: flex;
+  align-items: center;
   overflow: hidden;
   border: 1px solid rgb(255 255 255 / 8%);
   border-radius: 12px;
@@ -610,9 +648,10 @@ a.catalog-card:focus-visible,
 
 .chapter-link {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 16px;
-  width: 100%;
+  min-width: 0;
   padding: 16px 18px;
   color: inherit;
   text-decoration: none;
@@ -625,6 +664,19 @@ a.catalog-card:focus-visible,
 .chapter-link:focus-visible {
   outline: 2px solid #91a7e8;
   outline-offset: -3px;
+}
+
+.chapter-download {
+  flex: 0 0 auto;
+  margin-right: 12px;
+  padding: 7px 11px;
+  font-size: 12px;
+}
+
+.download-feedback {
+  margin: 0;
+  color: #a4e7c3;
+  font-size: 13px;
 }
 
 .chapter-number {

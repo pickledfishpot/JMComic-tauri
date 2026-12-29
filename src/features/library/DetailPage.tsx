@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { catalogKeys, getCatalogDetail } from "../../platform/catalog";
+import { chapterDownloadKeys, downloadChapter } from "../../platform/downloads";
 import { errorMessage } from "../../platform/errors";
 import { mockImageUrl } from "../../platform/poc";
 
@@ -17,6 +18,14 @@ export function DetailPage() {
     queryKey: catalogKeys.detail(id),
     queryFn: () => getCatalogDetail(id),
     enabled: Boolean(id),
+  });
+  const queryClient = useQueryClient();
+  const downloadMutation = useMutation({
+    mutationFn: (chapterId: string) => downloadChapter(chapterId),
+    onSuccess: () =>
+      queryClient.invalidateQueries({
+        queryKey: chapterDownloadKeys.snapshot,
+      }),
   });
 
   return (
@@ -88,6 +97,18 @@ export function DetailPage() {
                         <p>ID {chapter.id}</p>
                       </div>
                     </Link>
+                    <button
+                      className="chapter-download"
+                      type="button"
+                      onClick={() => downloadMutation.mutate(chapter.id)}
+                      disabled={downloadMutation.isPending}
+                      title="下载本章节"
+                    >
+                      {downloadMutation.isPending &&
+                      downloadMutation.variables === chapter.id
+                        ? "提交中…"
+                        : "下载"}
+                    </button>
                   </li>
                 ))}
               </ol>
@@ -98,6 +119,17 @@ export function DetailPage() {
               </div>
             )}
           </section>
+
+          {downloadMutation.error ? (
+            <p role="alert">{errorMessage(downloadMutation.error)}</p>
+          ) : null}
+          {downloadMutation.data ? (
+            <p className="download-feedback" role="status">
+              {downloadMutation.data.status === "completed"
+                ? `章节已下载：${downloadMutation.data.title}`
+                : `下载任务已提交：${downloadMutation.data.title}`}
+            </p>
+          ) : null}
         </>
       ) : null}
     </div>
