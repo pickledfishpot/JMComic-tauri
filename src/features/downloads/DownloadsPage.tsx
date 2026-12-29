@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   cancelChapterDownload,
   chapterDownloadKeys,
+  deleteChapterDownload,
   downloadChapter,
   getChapterDownloads,
 } from "../../platform/downloads";
 import { errorMessage } from "../../platform/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
-import { statusLabels } from "./status";
+import { statusLabels, terminalStatuses } from "./status";
 
 export function DownloadsPage() {
   const queryClient = useQueryClient();
@@ -29,7 +31,16 @@ export function DownloadsPage() {
     mutationFn: (taskId: string) => cancelChapterDownload(taskId),
     onSuccess: invalidateTasks,
   });
-  const actionError = downloadMutation.error ?? cancelMutation.error;
+  const [deleteConfirmation, setDeleteConfirmation] = useState<string>();
+  const deleteMutation = useMutation({
+    mutationFn: (taskId: string) => deleteChapterDownload(taskId),
+    onSuccess: () => {
+      setDeleteConfirmation(undefined);
+      void invalidateTasks();
+    },
+  });
+  const actionError =
+    downloadMutation.error ?? cancelMutation.error ?? deleteMutation.error;
   const queuePositions = new Map(
     (tasks ?? [])
       .filter((task) => task.status === "queued")
@@ -41,12 +52,15 @@ export function DownloadsPage() {
       <PageHeader
         eyebrow="Downloads"
         title="下载"
-        description="多章节按提交顺序排队，单任务串行下载，支持取消以及失败或取消后的断点重试。"
+        description="多章节按提交顺序排队，支持取消、断点重试，以及终态任务和本地文件删除。"
       />
 
       {isLoading ? <p className="loading">正在读取下载任务…</p> : null}
       {error ? <p role="alert">{errorMessage(error)}</p> : null}
       {actionError ? <p role="alert">{errorMessage(actionError)}</p> : null}
+      {deleteMutation.isSuccess ? (
+        <p role="status">下载任务及本地文件已删除。</p>
+      ) : null}
 
       {tasks?.length ? (
         <div className="task-list">
@@ -90,6 +104,38 @@ export function DownloadsPage() {
                   >
                     {downloadMutation.isPending ? "重试中…" : "重试"}
                   </button>
+                ) : null}
+                {terminalStatuses.has(task.status) ? (
+                  deleteConfirmation === task.taskId ? (
+                    <div
+                      className="delete-confirmation"
+                      aria-label={`确认删除 ${task.title}`}
+                    >
+                      <p>将同时删除本地文件，此操作不可恢复。</p>
+                      <button
+                        type="button"
+                        onClick={() => deleteMutation.mutate(task.taskId)}
+                        disabled={deleteMutation.isPending}
+                      >
+                        {deleteMutation.isPending ? "删除中…" : "确认删除"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeleteConfirmation(undefined)}
+                        disabled={deleteMutation.isPending}
+                      >
+                        保留
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setDeleteConfirmation(task.taskId)}
+                      disabled={deleteMutation.isPending}
+                    >
+                      删除
+                    </button>
+                  )
                 ) : null}
               </div>
             </article>

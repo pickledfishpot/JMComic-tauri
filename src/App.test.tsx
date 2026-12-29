@@ -11,6 +11,7 @@ import App from "./App";
 import { getCatalogDetail, searchCatalog } from "./platform/catalog";
 import {
   cancelChapterDownload,
+  deleteChapterDownload,
   downloadChapter,
   getChapterDownloads,
   onChapterDownloadProgress,
@@ -84,6 +85,7 @@ vi.mock("./platform/catalog", () => ({
 
 vi.mock("./platform/downloads", () => ({
   cancelChapterDownload: vi.fn(),
+  deleteChapterDownload: vi.fn(),
   downloadChapter: vi.fn(),
   getChapterDownloads: vi.fn(),
   onChapterDownloadProgress: vi.fn(),
@@ -135,6 +137,7 @@ const mockedClearReaderCache = vi.mocked(clearReaderCache);
 const mockedGetChapterDownloads = vi.mocked(getChapterDownloads);
 const mockedDownloadChapter = vi.mocked(downloadChapter);
 const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
+const mockedDeleteChapterDownload = vi.mocked(deleteChapterDownload);
 const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
 const mockedSearchOffline = vi.mocked(searchOffline);
 const mockedGetOfflineChapter = vi.mocked(getOfflineChapter);
@@ -285,6 +288,7 @@ describe("desktop application", () => {
       completedPages: 0,
     });
     mockedCancelChapterDownload.mockResolvedValue(undefined);
+    mockedDeleteChapterDownload.mockResolvedValue(completedDownloadTask);
   });
 
   it("opens the library by default", async () => {
@@ -345,6 +349,29 @@ describe("desktop application", () => {
     expect(screen.getByText("100002-chapter-001")).toBeInTheDocument();
     expect(screen.getByText("3 / 3 页")).toBeInTheDocument();
     expect(screen.getByText("已完成")).toBeInTheDocument();
+  });
+
+  it("deletes a completed download only after confirmation", async () => {
+    mockedGetChapterDownloads
+      .mockResolvedValueOnce([completedDownloadTask])
+      .mockResolvedValue([]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "下载" }));
+    await user.click(await screen.findByRole("button", { name: "删除" }));
+    expect(mockedDeleteChapterDownload).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "确认删除" }));
+    expect(mockedDeleteChapterDownload).toHaveBeenCalledWith(
+      "100002-chapter-001",
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "下载任务及本地文件已删除。",
+    );
+    expect(
+      await screen.findByRole("heading", { name: "暂无下载任务" }),
+    ).toBeInTheDocument();
   });
 
   it("queues multiple chapter downloads from catalog details", async () => {
@@ -417,6 +444,7 @@ describe("desktop application", () => {
     await user.click(await screen.findByRole("link", { name: "下载" }));
     expect(await screen.findByText("排队第 1 位")).toBeInTheDocument();
     expect(screen.getByText("排队第 2 位")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除" })).toBeNull();
 
     await user.click(screen.getAllByRole("button", { name: "取消" })[1]);
     expect(mockedCancelChapterDownload).toHaveBeenCalledWith(

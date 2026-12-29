@@ -23,6 +23,14 @@ export function cancelChapterDownload(taskId: string): Promise<void> {
   return invoke<void>("cancel_chapter_download", { taskId });
 }
 
+export function deleteChapterDownload(
+  taskId: string,
+): Promise<ChapterDownloadTask | null> {
+  return invoke<ChapterDownloadTask | null>("delete_chapter_download", {
+    taskId,
+  });
+}
+
 export function onChapterDownloadProgress(
   handler: (progress: ChapterDownloadProgress) => void,
 ): Promise<() => void> {

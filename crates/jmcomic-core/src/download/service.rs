@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::{io::ErrorKind, path::PathBuf};
 
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -85,6 +85,41 @@ impl<T: ReaderTransport> DownloadService<T> {
         )?;
         recount(&transaction, task_id)?;
         let task = self.task_from_connection(&transaction, task_id)?;
+        transaction.commit()?;
+        Ok(Some(task))
+    }
+
+    pub async fn delete(&self, task_id: &str) -> Result<Option<ChapterDownloadTask>, CoreError> {
+        let task = match self.task(task_id) {
+            Ok(task) => task,
+            Err(CoreError::UnknownResource(_)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if matches!(
+            task.status,
+            DownloadStatus::Queued | DownloadStatus::Running
+        ) {
+            return Err(CoreError::InvalidInput(
+                "请先取消下载，再删除任务和文件".into(),
+            ));
+        }
+        validate_component(&task.task_id)?;
+        validate_component(&task.catalog_id)?;
+        validate_component(&task.chapter_id)?;
+        self.remove_chapter_files(&task).await?;
+
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction()?;
+        let changed = transaction.execute(
+            "DELETE FROM chapter_download_task
+             WHERE task_id = ?1 AND status NOT IN ('queued', 'running')",
+            [task_id],
+        )?;
+        if changed == 0 {
+            return Err(CoreError::InvalidInput(
+                "下载状态已变化，请取消后再删除".into(),
+            ));
+        }
         transaction.commit()?;
         Ok(Some(task))
     }
@@ -402,11 +437,34 @@ impl<T: ReaderTransport> DownloadService<T> {
         Ok(pages)
     }
 
-    fn page_path(&self, task: &ChapterDownloadTask, page_index: u32) -> PathBuf {
+    async fn remove_chapter_files(&self, task: &ChapterDownloadTask) -> Result<(), CoreError> {
+        tokio::fs::create_dir_all(&self.download_dir).await?;
+        let download_root = tokio::fs::canonicalize(&self.download_dir).await?;
+        let chapter_path = self.chapter_path(task);
+        match tokio::fs::canonicalize(&chapter_path).await {
+            Ok(canonical) => {
+                if !canonical.starts_with(&download_root) {
+                    return Err(CoreError::InvalidData("下载目录越界".into()));
+                }
+                tokio::fs::remove_dir_all(&chapter_path).await?;
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            Err(error) => return Err(error.into()),
+        }
+        if let Some(parent) = chapter_path.parent() {
+            let _ = tokio::fs::remove_dir(parent).await;
+        }
+        Ok(())
+    }
+
+    fn chapter_path(&self, task: &ChapterDownloadTask) -> PathBuf {
         self.download_dir
             .join(&task.catalog_id)
             .join(&task.chapter_id)
-            .join(format!("{page_index:04}.svg"))
+    }
+
+    fn page_path(&self, task: &ChapterDownloadTask, page_index: u32) -> PathBuf {
+        self.chapter_path(task).join(format!("{page_index:04}.svg"))
     }
 
     fn connection(&self) -> Result<Connection, CoreError> {

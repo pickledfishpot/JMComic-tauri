@@ -14,7 +14,12 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
-    use crate::{CoreError, DownloadStatus, reader::MockReaderTransport};
+    use crate::{
+        CoreError, DownloadStatus,
+        favorite::{FavoriteInput, FavoriteService},
+        progress::{ReadingProgressInput, ReadingService},
+        reader::MockReaderTransport,
+    };
 
     const CHAPTER_ID: &str = "100002-chapter-001";
     const SECOND_CHAPTER_ID: &str = "100002-chapter-002";
@@ -302,6 +307,122 @@ mod tests {
             reopened.next_queued().unwrap().unwrap().chapter_id,
             SECOND_CHAPTER_ID
         );
+    }
+
+    #[tokio::test]
+    async fn delete_completed_removes_files_and_invalidates_only_offline_availability() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        let database_path = temp.path().join("poc.sqlite");
+        let download_dir = temp.path().join("downloads");
+        let favorites = FavoriteService::new(database_path.clone(), download_dir.clone());
+        favorites
+            .add(FavoriteInput {
+                catalog_id: "100002".into(),
+                catalog_title: "Tauri Field Guide".into(),
+                author: "WebView Team".into(),
+                cover_id: "mock-cover".into(),
+            })
+            .unwrap();
+        let reading = ReadingService::new(database_path, download_dir);
+        reading
+            .save(ReadingProgressInput {
+                chapter_id: CHAPTER_ID.into(),
+                catalog_id: "100002".into(),
+                catalog_title: "Tauri Field Guide".into(),
+                author: "WebView Team".into(),
+                title: "Typed commands".into(),
+                page_index: 1,
+                page_count: 3,
+            })
+            .unwrap();
+        assert_eq!(
+            favorites.get("100002").unwrap().unwrap().offline_chapter_id,
+            Some(CHAPTER_ID.into())
+        );
+        assert!(reading.get(CHAPTER_ID).unwrap().unwrap().offline_available);
+
+        let deleted = service.delete(CHAPTER_ID).await.unwrap().unwrap();
+
+        assert_eq!(deleted.status, DownloadStatus::Completed);
+        assert!(service.snapshot().unwrap().is_empty());
+        assert!(service.delete(CHAPTER_ID).await.unwrap().is_none());
+        assert!(!page_path(&temp, 1, false).exists());
+        assert_eq!(
+            favorites.get("100002").unwrap().unwrap().offline_chapter_id,
+            None
+        );
+        let progress = reading.get(CHAPTER_ID).unwrap().unwrap();
+        assert!(!progress.offline_available);
+        assert_eq!(progress.page_index, 1);
+    }
+
+    #[tokio::test]
+    async fn delete_cancelled_removes_part_files_and_missing_files_do_not_block_cleanup() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        let checks = AtomicUsize::new(0);
+        service
+            .download(
+                CHAPTER_ID,
+                || checks.fetch_add(1, Ordering::SeqCst) + 1 >= 6,
+                |_| {},
+            )
+            .await
+            .unwrap_err();
+        assert!(page_path(&temp, 2, true).exists());
+
+        service.delete(CHAPTER_ID).await.unwrap().unwrap();
+        assert!(!page_path(&temp, 2, true).exists());
+        assert!(service.snapshot().unwrap().is_empty());
+
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        std::fs::remove_dir_all(page_path(&temp, 1, false).parent().unwrap()).unwrap();
+        service.delete(CHAPTER_ID).await.unwrap().unwrap();
+        assert!(service.snapshot().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn active_tasks_and_unsafe_paths_cannot_be_deleted() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+
+        let queued = service.delete(CHAPTER_ID).await.unwrap_err();
+        assert!(matches!(queued, CoreError::InvalidInput(_)));
+        let connection = rusqlite::Connection::open(temp.path().join("poc.sqlite")).unwrap();
+        connection
+            .execute(
+                "UPDATE chapter_download_task SET status = 'running' WHERE task_id = ?1",
+                [CHAPTER_ID],
+            )
+            .unwrap();
+        drop(connection);
+        let running = service.delete(CHAPTER_ID).await.unwrap_err();
+        assert!(matches!(running, CoreError::InvalidInput(_)));
+
+        let connection = rusqlite::Connection::open(temp.path().join("poc.sqlite")).unwrap();
+        connection
+            .execute(
+                "UPDATE chapter_download_task SET status = 'completed', catalog_id = '../escape'
+                 WHERE task_id = ?1",
+                [CHAPTER_ID],
+            )
+            .unwrap();
+        drop(connection);
+        let unsafe_path = service.delete(CHAPTER_ID).await.unwrap_err();
+        assert!(matches!(unsafe_path, CoreError::InvalidId(_)));
+        assert_eq!(service.snapshot().unwrap().len(), 1);
     }
 
     #[tokio::test]

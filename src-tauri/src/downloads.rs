@@ -80,6 +80,22 @@ impl DownloadManager {
         }
         Err(CommandError::new("not_found", "下载任务不存在或已结束"))
     }
+
+    async fn delete(&self, task_id: &str) -> Result<Option<ChapterDownloadTask>, CommandError> {
+        let _submission = self.submission.lock().await;
+        let queue = self.queue.lock().await;
+        if queue
+            .active
+            .as_ref()
+            .is_some_and(|active| active.task_id == task_id)
+        {
+            return Err(CommandError::new(
+                "download_active",
+                "请先取消下载，再删除任务和文件",
+            ));
+        }
+        self.service.delete(task_id).await.map_err(Into::into)
+    }
 }
 
 async fn run_queue(
@@ -187,4 +203,12 @@ pub async fn cancel_chapter_download(
     state: State<'_, DownloadManager>,
 ) -> Result<(), CommandError> {
     state.cancel(app, &task_id).await
+}
+
+#[tauri::command]
+pub async fn delete_chapter_download(
+    task_id: String,
+    state: State<'_, DownloadManager>,
+) -> Result<Option<ChapterDownloadTask>, CommandError> {
+    state.delete(&task_id).await
 }

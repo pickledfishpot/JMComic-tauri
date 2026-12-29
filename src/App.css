@@ -309,8 +309,23 @@ button:disabled {
 .task-actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.delete-confirmation {
+  display: grid;
+  max-width: 240px;
+  gap: 8px;
+  justify-items: end;
+}
+
+.delete-confirmation p {
+  margin: 0;
+  font-family: inherit;
+  text-align: right;
 }
 
 .task-actions button {
