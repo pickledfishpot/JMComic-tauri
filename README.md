@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面/移动平台布局、mock 登录会话、目录搜索、漫画详情、阅读器、正式单章下载、本地图库、最近阅读和独立 PoC，尚无真实 JM 上游业务。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持移动沉浸模式与 safe area。`/reader/:chapterId` 与 `/offline/:chapterId` 共用阅读进度，`/history` 提供最近阅读与在线/离线续读；共享 SQLite schema v4 支持下载、离线元数据和阅读进度持久化。真实 Android/iOS 环境验证暂缓。
+当前包含四端框架、桌面/移动平台布局、mock 登录会话、目录搜索、漫画详情、阅读器、正式单章下载、本地图库、最近阅读、本地收藏和独立 PoC，尚无真实 JM 上游业务。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v5 支持下载、阅读进度和收藏持久化。真实 Android/iOS 环境验证暂缓。
 
 ## 环境版本
 

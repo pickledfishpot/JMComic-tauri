@@ -617,6 +617,33 @@ a.catalog-card:focus-visible,
   font-size: 12px;
 }
 
+.favorite-toggle {
+  margin-top: 18px;
+}
+
+.favorite-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.favorite-card-actions a,
+.favorite-card-actions button {
+  padding: 6px 9px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  border-radius: 8px;
+  color: #e8eaf0;
+  background: #293141;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.favorite-card-actions a:hover,
+.favorite-card-actions button:hover:not(:disabled) {
+  background: #35415a;
+}
+
 .detail-description,
 .detail-chapters {
   display: grid;
@@ -848,7 +875,8 @@ a.catalog-card:focus-visible,
   left: 0;
   z-index: 30;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
   gap: 2px;
   padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
   border-top: 1px solid rgb(255 255 255 / 10%);

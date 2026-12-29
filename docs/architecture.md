@@ -129,7 +129,7 @@ React → src-tauri → jmcomic-core
 - 阅读器、下载等高吞吐状态使用细粒度订阅，避免整棵应用树随进度事件重渲染。
 - 桌面和移动端共享领域 hooks 与基础组件，不强行共享所有页面。
 
-当前 `AppLayout` 根据 Rust `RuntimeInfo.desktop` 选择平台布局，不读取 User-Agent。`DesktopLayout` 提供侧边栏，`MobileLayout` 提供顶部栏与五项底部导航；共享导航配置、`AppOutlet` 和退出逻辑。移动在线/离线阅读路由隐藏导航并启用沉浸布局，`viewport-fit=cover` 与 `env(safe-area-inset-*)` 处理系统区域。组件测试不等同于真实 Android/iOS 验收。
+当前 `AppLayout` 根据 Rust `RuntimeInfo.desktop` 选择平台布局，不读取 User-Agent。`DesktopLayout` 提供侧边栏，`MobileLayout` 提供顶部栏与六项底部导航；共享导航配置、`AppOutlet` 和退出逻辑。移动在线/离线阅读路由隐藏导航并启用沉浸布局，`viewport-fit=cover` 与 `env(safe-area-inset-*)` 处理系统区域。组件测试不等同于真实 Android/iOS 验收。
 
 ## 5. IPC 与错误契约
 
@@ -161,6 +161,8 @@ React → src-tauri → jmcomic-core
 
 当前 `ReadingService` 按章节幂等保存页码、漫画元数据和 Unix 毫秒时间戳，在线与离线共用进度。React 使用 IntersectionObserver 选择最前可见页，250ms 防抖写入，恢复时只定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写；保存失败不打断阅读。最近阅读最多返回 20 条，并重新校验离线文件完整性决定续读路由。
 
+当前 `FavoriteService` 以漫画 ID 幂等收藏，重复收藏只更新元数据并保留创建时间。收藏搜索与取消只操作本地表，读取时通过 `OfflineService` 查找第一个完整下载章节，文件失效则不提供离线入口。分组、云同步和真实 JM 收藏不属于当前实现。
+
 Android/iOS 的自定义协议、缓存和流式响应能力必须先做真实 WebView PoC；若某平台存在限制，应在图像传输适配层解决，不能放开为 React 直连上游。
 
 ## 7. 下载与任务生命周期
@@ -184,7 +186,7 @@ queued → running → completed
 - 网络错误、上游错误和用户取消不得混为同一状态。
 - 进度事件只负责通知，持久化状态才是恢复依据。
 
-当前正式下载以章节 ID 幂等创建任务，schema v4 持久化章节与页面状态。首版切片只允许一个活动章节任务、页内串行，完成页为断点单位；`.svg.part` 在取消时保留，最终文件通过原子重命名提交。启动时将中断的 queued/running 记录标记为 failed 以便显式重试，重试会对账完成文件、缺失文件和重命名后未提交数据库的页面。暂停、并发队列和真实图片格式尚未接入，PoC 下载继续独立保留。
+当前正式下载以章节 ID 幂等创建任务，schema v5 持久化章节与页面状态。首版切片只允许一个活动章节任务、页内串行，完成页为断点单位；`.svg.part` 在取消时保留，最终文件通过原子重命名提交。启动时将中断的 queued/running 记录标记为 failed 以便显式重试，重试会对账完成文件、缺失文件和重命名后未提交数据库的页面。暂停、并发队列和真实图片格式尚未接入，PoC 下载继续独立保留。
 
 当前 `OfflineService` 不接收 Transport，离线能力只读取 SQLite 与应用下载目录。只有任务、全部页面记录和文件均完整的章节才进入本地图库；图片协议以 `offline-*` ID 查询清单并 canonicalize 根目录与文件，拒绝路径逃逸和目录外链接。旧任务缺少漫画元数据时使用漫画 ID 和未知作者回退，新建或再次提交下载时写入完整元数据。
 

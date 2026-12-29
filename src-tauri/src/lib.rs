@@ -1,6 +1,7 @@
 mod catalog;
 mod downloads;
 mod error;
+mod favorites;
 mod offline;
 mod poc;
 mod progress;
@@ -77,6 +78,10 @@ pub fn run() {
             progress::reading_progress,
             progress::save_reading_progress,
             progress::recent_reading,
+            favorites::favorite_add,
+            favorites::favorite_remove,
+            favorites::favorite_get,
+            favorites::favorite_search,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

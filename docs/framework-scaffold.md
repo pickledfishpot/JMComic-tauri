@@ -93,8 +93,8 @@ pnpm quality
 
 当前结果：
 
-- React：32 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情章节、本地下载与图库、阅读进度、最近阅读、错误状态和 PoC 交互。
-- Rust workspace：72 个测试通过，其中 core 69 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v4 升级、下载恢复、离线文件校验、阅读进度与离线可用性、登录会话和路径安全检查。
+- React：35 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、收藏搜索与取消、下载与图库、阅读进度、最近阅读、错误状态和 PoC 交互。
+- Rust workspace：79 个测试通过，其中 core 76 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v5 升级、下载恢复、离线文件校验、阅读进度、收藏幂等与离线入口、登录会话和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -118,7 +118,7 @@ pnpm quality
 
 - `AppLayout` 通过共享 runtime 查询的 `RuntimeInfo.desktop` 选择 `DesktopLayout` 或 `MobileLayout`，不使用 User-Agent；runtime 查询永不过期，布局与设置页共享缓存。
 - `DesktopLayout` 保留侧边栏、折叠、退出和开发 PoC 入口；`AppOutlet` 与 `useLogout` 在两个平台布局间复用。
-- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/reader/:chapterId`、`/offline`、`/offline/:chapterId`、`/downloads`、`/history`、`/settings` 和 `/dev/poc`。
+- HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/reader/:chapterId`、`/offline`、`/offline/:chapterId`、`/downloads`、`/history`、`/favorites`、`/settings` 和 `/dev/poc`。
 - `VITE_ENABLE_POC=false` 可关闭 PoC 导航入口和路由。
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
@@ -127,7 +127,7 @@ pnpm quality
 
 移动布局骨架：
 
-- `MobileLayout` 提供顶部栏和目录、图库、下载、最近、设置五项底部导航，导航配置与桌面共享，PoC 不进入移动导航。
+- `MobileLayout` 提供顶部栏和目录、图库、收藏、下载、最近、设置六项底部导航，导航配置与桌面共享，PoC 不进入移动导航。
 - `/reader/:chapterId` 与 `/offline/:chapterId` 使用沉浸模式，隐藏顶部栏和底部导航，保留阅读器自己的返回操作。
 - `index.html` 使用 `viewport-fit=cover`；顶部栏、底部导航和页面内容通过 `env(safe-area-inset-*)` 预留系统区域，触摸目标至少 44px。
 - 组件测试覆盖 Android/iOS runtime 下的底部导航与沉浸路由；真实 Android/iOS safe area、键盘、返回键、旋转和 WebView 行为尚未验收。
@@ -160,7 +160,7 @@ pnpm quality
 
 正式单章下载：
 
-- 共享 `poc.sqlite` 使用 schema v4，包含 `chapter_download_task`、`chapter_download_page` 及漫画标题/作者元数据；v1/v2 可升级且保留既有数据，高版本 schema 拒绝启动。
+- 共享 `poc.sqlite` 使用 schema v5，包含 `chapter_download_task`、`chapter_download_page` 及漫画标题/作者元数据；v1/v2 可升级且保留既有数据，高版本 schema 拒绝启动。
 - `DownloadService` 以章节 ID 幂等创建任务，Tauri 同时只允许一个活动任务，页内串行下载，空章节不能创建任务；桌面 mock 每页延迟 200ms，便于人工验收进度和取消。
 - 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用 `.svg.part` 和原子重命名，不向 React 暴露本地路径。
 - 支持取消、失败或取消后的显式重试、完整页断点、重启中断标记、缺失文件重下，以及重命名后数据库未提交的对账；并发队列和暂停尚未实现。
@@ -176,10 +176,17 @@ pnpm quality
 
 阅读进度与最近阅读：
 
-- schema v4 新增 `reading_progress`，按章节保存漫画元数据、页码、总页数和 Unix 毫秒时间戳；时间戳在 TypeScript 中显式导出为安全整数 `number`。
+- `reading_progress` 按章节保存漫画元数据、页码、总页数和 Unix 毫秒时间戳；时间戳在 TypeScript 中显式导出为安全整数 `number`。
 - `ReadingService` 校验页码和 ID，支持幂等更新、重启恢复及最多 20 条最近阅读，并通过当前本地文件完整性动态计算 `offlineAvailable`。
 - `useReadingProgress` 使用 IntersectionObserver 选择最前可见页，250ms 防抖调用 `save_reading_progress`；恢复时仅定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写，保存失败不打断阅读。
 - `/history` 展示漫画、章节、作者和页码进度，按离线可用性选择 `/offline/:chapterId` 或 `/reader/:chapterId` 继续阅读。
+
+本地收藏：
+
+- schema v5 新增 `favorite_catalog`，以漫画 ID 幂等收藏，重复收藏更新标题、作者和封面但保留创建时间。
+- 详情页通过 `favorite_get`、`favorite_add` 和 `favorite_remove` 切换状态，收藏变化统一失效收藏查询。
+- `/favorites` 支持漫画标题/作者搜索、取消收藏和进入详情；`favorite_search` 动态计算 `offlineChapterId`，仅在文件完整时提供离线入口。
+- 分组、云同步和真实 JM 收藏未接入。
 
 macOS 已执行：
 
@@ -195,7 +202,7 @@ pnpm tauri build --debug --bundles app
 - `.app` 可启动并通过 AppleScript 正常退出。
 - `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
-- `.app` 启动后已创建 `poc.sqlite`，当前 `PRAGMA user_version` 为 `4`。
+- `.app` 启动后已创建 `poc.sqlite`，当前 `PRAGMA user_version` 为 `5`。
 - macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
 - 目录卡片进入详情、返回搜索、两组有序章节、空章节和窄窗口布局已通过 macOS 人工验收。
 - 多页阅读图片、页码、前后章导航、返回详情、空图片和窄窗口阅读布局已通过 macOS 人工验收。
@@ -203,6 +210,7 @@ pnpm tauri build --debug --bundles app
 - 本地图库搜索、离线多页图片、前后章导航、返回图库和元数据补齐已通过 macOS 人工验收。
 - 阅读页码恢复、可见页保存、最近阅读更新和离线续读已通过 macOS 人工验收。
 - 桌面侧边栏回归、强制移动布局的顶部栏、底部导航和阅读沉浸模式已通过 macOS 人工预览。
+- 详情收藏切换、收藏搜索、取消收藏、离线入口和六项移动导航已通过 macOS 人工验收。
 - 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：

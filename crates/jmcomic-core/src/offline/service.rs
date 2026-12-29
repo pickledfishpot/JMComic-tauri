@@ -52,6 +52,17 @@ impl OfflineService {
         })
     }
 
+    pub fn first_available_chapter(
+        &self,
+        catalog_id: &str,
+    ) -> Result<Option<ChapterSummary>, CoreError> {
+        Ok(self
+            .available_records()?
+            .iter()
+            .find(|record| record.catalog_id == catalog_id)
+            .map(chapter_summary))
+    }
+
     pub fn chapter(&self, id: &str) -> Result<ReaderChapter, CoreError> {
         let id = id.trim();
         if id.is_empty() {

@@ -16,6 +16,12 @@ import {
   onChapterDownloadProgress,
 } from "./platform/downloads";
 import { getOfflineChapter, searchOffline } from "./platform/offline";
+import {
+  addFavorite,
+  getFavorite,
+  removeFavorite,
+  searchFavorites,
+} from "./platform/favorites";
 import { getPocSnapshot, onDownloadProgress } from "./platform/poc";
 import {
   getReadingProgress,
@@ -29,6 +35,18 @@ import { getSession, login, logout } from "./platform/session";
 vi.mock("./platform/runtime", () => ({
   getRuntimeInfo: vi.fn(),
   runtimeKeys: { info: ["runtime", "info"] },
+}));
+
+vi.mock("./platform/favorites", () => ({
+  addFavorite: vi.fn(),
+  getFavorite: vi.fn(),
+  removeFavorite: vi.fn(),
+  searchFavorites: vi.fn(),
+  favoriteKeys: {
+    all: ["favorites"],
+    current: (id: string) => ["favorites", "current", id],
+    search: (query: string) => ["favorites", "search", query],
+  },
 }));
 
 vi.mock("./platform/offline", () => ({
@@ -103,6 +121,10 @@ const mockedCancelChapterDownload = vi.mocked(cancelChapterDownload);
 const mockedOnChapterDownloadProgress = vi.mocked(onChapterDownloadProgress);
 const mockedSearchOffline = vi.mocked(searchOffline);
 const mockedGetOfflineChapter = vi.mocked(getOfflineChapter);
+const mockedAddFavorite = vi.mocked(addFavorite);
+const mockedGetFavorite = vi.mocked(getFavorite);
+const mockedRemoveFavorite = vi.mocked(removeFavorite);
+const mockedSearchFavorites = vi.mocked(searchFavorites);
 const mockedGetReadingProgress = vi.mocked(getReadingProgress);
 const mockedGetRecentReading = vi.mocked(getRecentReading);
 const mockedSaveReadingProgress = vi.mocked(saveReadingProgress);
@@ -179,6 +201,14 @@ const readingProgress = {
   updatedAt: 100,
   offlineAvailable: true,
 };
+const favoriteItem = {
+  catalogId: "100002",
+  catalogTitle: "Tauri Field Guide",
+  author: "WebView Team",
+  coverId: "mock-cover",
+  createdAt: 100,
+  offlineChapterId: "100002-chapter-001",
+};
 
 describe("desktop application", () => {
   afterEach(() => {
@@ -202,6 +232,10 @@ describe("desktop application", () => {
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
     mockedSearchOffline.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetOfflineChapter.mockResolvedValue(typedCommandsChapter);
+    mockedGetFavorite.mockResolvedValue(null);
+    mockedSearchFavorites.mockResolvedValue({ items: [], total: 0, query: "" });
+    mockedAddFavorite.mockResolvedValue(favoriteItem);
+    mockedRemoveFavorite.mockResolvedValue(true);
     mockedGetReadingProgress.mockResolvedValue(null);
     mockedGetRecentReading.mockResolvedValue([]);
     mockedSaveReadingProgress.mockImplementation((input) =>
@@ -711,6 +745,64 @@ describe("desktop application", () => {
     ).toBeInTheDocument();
     expect(mockedGetOfflineChapter).toHaveBeenCalledWith("100002-chapter-001");
     expect(mockedGetReaderChapter).not.toHaveBeenCalled();
+  });
+
+  it("adds a favorite from catalog details", async () => {
+    window.location.hash = "#/library/100002";
+    mockedGetFavorite
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(favoriteItem);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("button", { name: "收藏" }));
+
+    expect(
+      await screen.findByRole("button", { name: "取消收藏" }),
+    ).toBeInTheDocument();
+    expect(mockedAddFavorite).toHaveBeenCalledWith({
+      catalogId: "100002",
+      catalogTitle: "Tauri Field Guide",
+      author: "WebView Team",
+      coverId: "mock-cover",
+    });
+  });
+
+  it("searches favorites and opens offline reading", async () => {
+    mockedSearchFavorites.mockResolvedValue({
+      items: [favoriteItem],
+      total: 1,
+      query: "webview",
+    });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "收藏" }));
+    await user.type(await screen.findByLabelText("搜索收藏"), "webview");
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+    expect(mockedSearchFavorites).toHaveBeenCalledWith("webview");
+
+    await user.click(screen.getByRole("link", { name: "离线阅读" }));
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(mockedGetOfflineChapter).toHaveBeenCalledWith("100002-chapter-001");
+  });
+
+  it("removes a favorite and shows the empty state", async () => {
+    mockedSearchFavorites
+      .mockResolvedValueOnce({ items: [favoriteItem], total: 1, query: "" })
+      .mockResolvedValue({ items: [], total: 0, query: "" });
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "收藏" }));
+    await user.click(await screen.findByRole("button", { name: "取消收藏" }));
+
+    expect(mockedRemoveFavorite).toHaveBeenCalledWith("100002");
+    expect(
+      await screen.findByRole("heading", { name: "暂无收藏" }),
+    ).toBeInTheDocument();
   });
 
   it("shows catalog errors in the library", async () => {

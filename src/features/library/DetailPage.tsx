@@ -3,6 +3,12 @@ import { Link, useParams } from "react-router-dom";
 import { catalogKeys, getCatalogDetail } from "../../platform/catalog";
 import { chapterDownloadKeys, downloadChapter } from "../../platform/downloads";
 import { errorMessage } from "../../platform/errors";
+import {
+  addFavorite,
+  favoriteKeys,
+  getFavorite,
+  removeFavorite,
+} from "../../platform/favorites";
 import { mockImageUrl } from "../../platform/poc";
 
 export function DetailPage() {
@@ -26,6 +32,28 @@ export function DetailPage() {
       queryClient.invalidateQueries({
         queryKey: chapterDownloadKeys.snapshot,
       }),
+  });
+  const { data: favorite, error: favoriteError } = useQuery({
+    queryKey: favoriteKeys.current(id),
+    queryFn: () => getFavorite(id),
+    enabled: Boolean(id),
+  });
+  const favoriteMutation = useMutation({
+    mutationFn: async () => {
+      if (!detail) throw new Error("漫画详情尚未加载");
+      if (favorite) {
+        await removeFavorite(id);
+        return null;
+      }
+      return addFavorite({
+        catalogId: detail.id,
+        catalogTitle: detail.title,
+        author: detail.author,
+        coverId: detail.coverId,
+      });
+    },
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: favoriteKeys.all }),
   });
 
   return (
@@ -63,8 +91,27 @@ export function DetailPage() {
                   <li key={tag}>{tag}</li>
                 ))}
               </ul>
+              <button
+                className="favorite-toggle"
+                type="button"
+                onClick={() => favoriteMutation.mutate()}
+                disabled={favoriteMutation.isPending}
+              >
+                {favoriteMutation.isPending
+                  ? "提交中…"
+                  : favorite
+                    ? "取消收藏"
+                    : "收藏"}
+              </button>
             </div>
           </header>
+
+          {favoriteError ? (
+            <p role="alert">{errorMessage(favoriteError)}</p>
+          ) : null}
+          {favoriteMutation.error ? (
+            <p role="alert">{errorMessage(favoriteMutation.error)}</p>
+          ) : null}
 
           <section
             className="detail-description"
