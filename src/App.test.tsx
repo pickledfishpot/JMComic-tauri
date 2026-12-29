@@ -66,7 +66,7 @@ describe("desktop application", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "本地图库" }),
+      await screen.findByRole("heading", { name: "目录搜索" }),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("link", { name: "开发 PoC" }),
@@ -201,7 +201,7 @@ describe("desktop application", () => {
     await user.click(await screen.findByRole("button", { name: "登录" }));
 
     expect(
-      await screen.findByRole("heading", { name: "本地图库" }),
+      await screen.findByRole("heading", { name: "目录搜索" }),
     ).toBeInTheDocument();
     expect(mockedLogin).toHaveBeenCalledWith({
       username: "demo",

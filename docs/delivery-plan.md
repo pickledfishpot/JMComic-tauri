@@ -108,6 +108,12 @@ React 按钮
 
 ## 5. 阶段 2：Rust 核心功能实现
 
+### 当前进展
+
+- 目录模块已建立异步 `CatalogTransport`，内存 fixture 与 `HttpCatalogTransport` 均可通过同一 `CatalogService` 查询。
+- 本地 HTTP mock 契约已覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；测试 server 只在测试进程中运行。
+- Tauri 可通过 `JMCOMIC_CATALOG_BASE_URL` 选择本地 HTTP mock，未配置时保留内存 fixture；真实 JM 目录协议、认证和重试尚未接入。
+
 ### 工作内容
 
 按依赖顺序实现：
@@ -146,7 +152,7 @@ React 按钮
 - 下载 event 由统一 Provider 订阅，终态自动失效快照查询，不散落到各页面。
 - 已建立登录页、认证路由守卫、登录成功/失败、退出和会话恢复流程；macOS 使用 Keychain，Windows 和移动端验证暂缓。
 - 当前会话使用 mock Transport，登录、重启恢复、退出和 Keychain 删除已通过 macOS 人工验收；真实上游尚未接入。
-- 图库已通过独立 `CatalogService` 接入离线目录搜索，支持标题、作者、标签、空结果和错误状态；目录 HTTP Transport 尚未接入。
+- 目录搜索页已通过独立 `CatalogService` 接入目录查询，支持标题、作者、标签、空结果和错误状态；可配置本地 HTTP mock，真实 JM 目录 Transport 尚未接入。
 
 ### 工作内容
 

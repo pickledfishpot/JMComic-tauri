@@ -65,6 +65,8 @@ Rust core 负责请求构造、签名、Cookie、路由、重试、下载状态�
 
 默认可以使用 Rust HTTP 实现 Windows、macOS 和移动端前台请求；Android Cronet 与 iOS 后台 URLSession 通过适配层接入。统一核心不能以丢失平台必要能力为代价。
 
+当前目录模块以原生 async Future 定义 `CatalogTransport`，Tauri command 直接等待异步请求，不阻塞 IPC 线程。`HttpCatalogTransport` 使用 reqwest 与 rustls，开发时可由 `JMCOMIC_CATALOG_BASE_URL` 注入本地 mock 地址；未配置时使用内存 `MockCatalogTransport`。该配置只替换目录端口，不改变 React 查询契约，应用不会启动或依赖独立 loopback 业务服务。
+
 ### 2.5 无独立后端服务
 
 应用不启动独立业务服务，不分配本地业务端口，不依赖 CORS/WebSocket，也不需要后端 watchdog 和进程树清理。React 与 Rust 之间只通过类型化 Tauri command/event 和受控资源协议通信。

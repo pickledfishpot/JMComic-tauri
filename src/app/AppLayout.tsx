@@ -7,7 +7,7 @@ import { pocEnabled } from "./config";
 import { useUiStore } from "./useUiStore";
 
 const navigation = [
-  { to: "/library", label: "本地图库" },
+  { to: "/library", label: "目录搜索" },
   { to: "/downloads", label: "下载" },
   { to: "/settings", label: "设置" },
 ];

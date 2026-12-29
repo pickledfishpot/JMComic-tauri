@@ -27,8 +27,8 @@ export function LibraryPage() {
     <div className="page-stack">
       <PageHeader
         eyebrow="Library"
-        title="本地图库"
-        description="通过独立 core 查询目录；当前数据来自离线 mock Transport。"
+        title="目录搜索"
+        description="通过独立 core 查询目录；当前使用可替换的 mock 目录服务。"
       />
 
       <form className="catalog-search" onSubmit={handleSubmit} role="search">

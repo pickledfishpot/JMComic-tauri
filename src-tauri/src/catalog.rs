@@ -1,18 +1,54 @@
-use jmcomic_core::catalog::{CatalogPage, CatalogService, MockCatalogTransport};
+use std::{env, time::Duration};
+
+use jmcomic_core::{
+    CoreError,
+    catalog::{
+        CatalogPage, CatalogService, CatalogTransport, HttpCatalogTransport, MockCatalogTransport,
+    },
+};
 use tauri::{Manager, State};
 
 use crate::error::CommandError;
 
-pub type PlatformCatalogService = CatalogService<MockCatalogTransport>;
+const CATALOG_BASE_URL_ENV: &str = "JMCOMIC_CATALOG_BASE_URL";
+const CATALOG_TIMEOUT: Duration = Duration::from_secs(10);
 
-pub fn setup(app: &mut tauri::App) {
-    app.manage(PlatformCatalogService::new(MockCatalogTransport));
+pub enum PlatformCatalogTransport {
+    Mock(MockCatalogTransport),
+    Http(HttpCatalogTransport),
+}
+
+impl CatalogTransport for PlatformCatalogTransport {
+    async fn search(&self, query: &str) -> Result<CatalogPage, CoreError> {
+        match self {
+            Self::Mock(transport) => transport.search(query).await,
+            Self::Http(transport) => transport.search(query).await,
+        }
+    }
+}
+
+pub type PlatformCatalogService = CatalogService<PlatformCatalogTransport>;
+
+pub fn setup(app: &mut tauri::App) -> Result<(), CoreError> {
+    let transport = match env::var(CATALOG_BASE_URL_ENV) {
+        Ok(base_url) => {
+            PlatformCatalogTransport::Http(HttpCatalogTransport::new(&base_url, CATALOG_TIMEOUT)?)
+        }
+        Err(env::VarError::NotPresent) => PlatformCatalogTransport::Mock(MockCatalogTransport),
+        Err(env::VarError::NotUnicode(_)) => {
+            return Err(CoreError::InvalidInput(format!(
+                "{CATALOG_BASE_URL_ENV} 必须是有效的 UTF-8 地址"
+            )));
+        }
+    };
+    app.manage(PlatformCatalogService::new(transport));
+    Ok(())
 }
 
 #[tauri::command]
-pub fn catalog_search(
+pub async fn catalog_search(
     query: String,
     state: State<'_, PlatformCatalogService>,
 ) -> Result<CatalogPage, CommandError> {
-    state.search(&query).map_err(Into::into)
+    state.search(&query).await.map_err(Into::into)
 }

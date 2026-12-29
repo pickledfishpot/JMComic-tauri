@@ -2,7 +2,7 @@
 
 ## 1. 范围与结论
 
-使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前只有框架、工程质量和桌面基础能力，不包含 JM 协议、业务页面、存储、下载或其他业务实现。
+使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、mock 应用垂直切片和本地目录 HTTP 契约，不包含真实 JM 协议或上游业务实现。
 
 当前结论：
 
@@ -60,6 +60,7 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 | TanStack Query | 5.108.11 |
 | Zustand | 5.1.1 |
 | `ts-rs` | 12.0.1 |
+| `reqwest` | 0.13.5 |
 | `rusqlite` | 0.44.0 |
 | `keyring` | 4.2.0 |
 | Vitest | 5.1.2 |
@@ -93,7 +94,7 @@ pnpm quality
 当前结果：
 
 - React：17 个测试通过，覆盖桌面导航、目录搜索与错误、路由、登录会话、错误边界和 PoC 交互。
-- Rust workspace：28 个测试通过，其中 core 25 个、Tauri 3 个；包含 ts-rs 导出、目录查询、登录会话、SQLite、下载和路径安全检查。
+- Rust workspace：35 个测试通过，其中 core 32 个、Tauri 3 个；包含 ts-rs 导出、目录 HTTP 契约、登录会话、SQLite、下载和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -120,7 +121,7 @@ pnpm quality
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
 - `DownloadEventsProvider` 统一订阅下载事件并失效快照查询；路由级错误边界隔离页面渲染错误。
-- 图库仍为正式业务占位，下载页读取 PoC 持久化任务，设置页显示运行时信息。
+- 目录搜索页读取目录 mock 数据，下载页读取 PoC 持久化任务，设置页显示运行时信息。
 
 登录与会话：
 
@@ -133,10 +134,12 @@ pnpm quality
 
 目录与搜索：
 
-- `CatalogService` 通过独立 `CatalogTransport` 查询，不依赖 Tauri 或 React。
-- 当前使用离线 `MockCatalogTransport`，支持空查询、标题、作者、标签匹配和 50 字符上限校验。
-- 图库使用 TanStack Query 调用 `catalog_search`，展示封面、作者、字符串 ID、标签、空结果和结构化错误。
-- 目录 HTTP Transport 尚未接入；后续替换 Transport 不需要改变页面查询方式。
+- `CatalogService` 通过异步 `CatalogTransport` 查询，不依赖 Tauri 或 React；`catalog_search` command 不执行阻塞网络 I/O。
+- 默认使用内存 `MockCatalogTransport`，支持空查询、标题、作者、标签匹配和 50 字符上限校验。
+- 设置 `JMCOMIC_CATALOG_BASE_URL` 后改用 `HttpCatalogTransport`，请求 `<基础地址>/search`，超时为 10 秒，响应上限为 1 MiB。
+- HTTP 契约测试通过一次性 loopback server 验证关键词编码、字符串 ID、非 200 响应、无效 JSON、响应上限和超时，不访问真实 JM。
+- 目录搜索页使用 TanStack Query 调用 `catalog_search`，展示封面、作者、字符串 ID、标签、空结果和结构化错误；替换 Transport 不改变页面查询方式。
+- 本地 mock server 只用于开发测试，应用不启动独立业务服务；真实 JM 目录协议尚未接入。
 
 macOS 已执行：
 

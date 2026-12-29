@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面应用装配、mock 登录会话、目录搜索和纯 mock 桌面 PoC，尚无真实 JM 上游业务。React Router、TanStack Query、Zustand、独立 Rust core、ts-rs 类型绑定、SQLite、测试图片协议和下载事件已建立；图库支持离线标题/作者/标签搜索，macOS 会话秘密存入 Keychain。PoC 五项人工 UI 和登录会话人工验收均已通过；iOS/Android/Windows 环境验证暂缓。
+当前包含四端框架、桌面应用装配、mock 登录会话、目录搜索和纯 mock 桌面 PoC，尚无真实 JM 上游业务。React Router、TanStack Query、Zustand、独立 Rust core、ts-rs 类型绑定、SQLite、测试图片协议和下载事件已建立；目录搜索页支持标题/作者/标签搜索，目录 Transport 可使用内存 fixture 或本地 HTTP mock，macOS 会话秘密存入 Keychain。PoC 五项人工 UI 和登录会话人工验收均已通过；iOS/Android/Windows 环境验证暂缓。
 
 ## 环境版本
 
@@ -35,6 +35,16 @@ pnpm format:check
 ```
 
 当前不配置 GitHub CI，质量检查在本地执行。所有测试默认不访问真实上游。
+
+## 可选本地 HTTP 目录 mock
+
+默认使用内存目录 fixture。开发时可通过环境变量切换到本地 HTTP mock：
+
+```bash
+JMCOMIC_CATALOG_BASE_URL=http://127.0.0.1:8000/api pnpm tauri dev
+```
+
+Transport 请求 `GET <基础地址>/search?query=<关键词>`，响应使用生成的 `CatalogPage` JSON 契约。该服务由开发测试自行提供，应用不会启动独立后端；Rust 契约测试会自动启动一次性 loopback server。
 
 ## 文档
 

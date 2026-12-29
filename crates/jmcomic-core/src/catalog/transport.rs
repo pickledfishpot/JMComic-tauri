@@ -1,16 +1,18 @@
+use std::future::Future;
+
 use crate::CoreError;
 
 use super::{CatalogPage, CatalogSummary};
 
 pub trait CatalogTransport: Send + Sync {
-    fn search(&self, query: &str) -> Result<CatalogPage, CoreError>;
+    fn search(&self, query: &str) -> impl Future<Output = Result<CatalogPage, CoreError>> + Send;
 }
 
 #[derive(Debug, Default)]
 pub struct MockCatalogTransport;
 
 impl CatalogTransport for MockCatalogTransport {
-    fn search(&self, query: &str) -> Result<CatalogPage, CoreError> {
+    async fn search(&self, query: &str) -> Result<CatalogPage, CoreError> {
         let query = query.to_lowercase();
         let items = fixtures()
             .into_iter()
