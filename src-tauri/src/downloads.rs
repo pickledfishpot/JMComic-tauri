@@ -7,7 +7,7 @@ use std::{
 };
 
 use jmcomic_core::{
-    download::{ChapterDownloadTask, DownloadService},
+    download::{ChapterDownloadProgress, ChapterDownloadTask, DownloadService},
     reader::MockReaderTransport,
 };
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -24,9 +24,15 @@ struct ActiveDownload {
     cancel: Arc<AtomicBool>,
 }
 
+struct QueueState {
+    active: Option<ActiveDownload>,
+    worker_running: bool,
+}
+
 pub struct DownloadManager {
     service: Arc<PlatformDownloadService>,
-    active: Arc<Mutex<Option<ActiveDownload>>>,
+    queue: Arc<Mutex<QueueState>>,
+    submission: Mutex<()>,
 }
 
 impl DownloadManager {
@@ -35,63 +41,101 @@ impl DownloadManager {
         app: AppHandle,
         chapter_id: String,
     ) -> Result<ChapterDownloadTask, CommandError> {
-        let mut active = self.active.lock().await;
-        if active.is_some() {
-            return Err(CommandError::new(
-                "download_busy",
-                "已有章节下载进行中，请等待完成或取消后再试",
-            ));
+        let (task, should_start) = {
+            let _submission = self.submission.lock().await;
+            self.service.create_or_retry(&chapter_id).await?
+        };
+        if should_start {
+            self.ensure_worker(app).await;
         }
-
-        let (task, should_start) = self.service.create_or_retry(&chapter_id).await?;
-        if !should_start {
-            return Ok(task);
-        }
-
-        let cancel = Arc::new(AtomicBool::new(false));
-        let task_id = task.task_id.clone();
-        *active = Some(ActiveDownload {
-            task_id: task_id.clone(),
-            cancel: Arc::clone(&cancel),
-        });
-
-        let service = Arc::clone(&self.service);
-        let active_for_worker = Arc::clone(&self.active);
-        tauri::async_runtime::spawn(async move {
-            let cancel_for_worker = Arc::clone(&cancel);
-            let progress_app = app.clone();
-            let task_id_for_worker = task_id.clone();
-            let _ = service
-                .download(
-                    &task_id,
-                    move || cancel_for_worker.load(Ordering::SeqCst),
-                    move |event| {
-                        let _ = progress_app.emit(CHAPTER_DOWNLOAD_EVENT, &event);
-                    },
-                )
-                .await;
-            let mut active = active_for_worker.lock().await;
-            if active
-                .as_ref()
-                .is_some_and(|active| active.task_id == task_id_for_worker)
-            {
-                *active = None;
-            }
-        });
-
         Ok(task)
     }
 
-    async fn cancel(&self, task_id: &str) -> Result<(), CommandError> {
-        let active = self.active.lock().await;
-        let active = active
-            .as_ref()
-            .ok_or_else(|| CommandError::new("not_found", "当前没有进行中的章节下载"))?;
-        if active.task_id != task_id {
-            return Err(CommandError::new("not_found", "下载任务不存在或已结束"));
+    async fn ensure_worker(&self, app: AppHandle) {
+        let mut queue = self.queue.lock().await;
+        if queue.worker_running {
+            return;
         }
-        active.cancel.store(true, Ordering::SeqCst);
-        Ok(())
+        queue.worker_running = true;
+
+        let service = Arc::clone(&self.service);
+        let queue_for_worker = Arc::clone(&self.queue);
+        tauri::async_runtime::spawn(async move {
+            run_queue(service, queue_for_worker, app).await;
+        });
+    }
+
+    async fn cancel(&self, app: AppHandle, task_id: &str) -> Result<(), CommandError> {
+        let queue = self.queue.lock().await;
+        if let Some(active) = queue.active.as_ref()
+            && active.task_id == task_id
+        {
+            active.cancel.store(true, Ordering::SeqCst);
+            return Ok(());
+        }
+
+        if let Some(task) = self.service.cancel_queued(task_id)? {
+            let _ = app.emit(CHAPTER_DOWNLOAD_EVENT, ChapterDownloadProgress::from(&task));
+            return Ok(());
+        }
+        Err(CommandError::new("not_found", "下载任务不存在或已结束"))
+    }
+}
+
+async fn run_queue(
+    service: Arc<PlatformDownloadService>,
+    queue: Arc<Mutex<QueueState>>,
+    app: AppHandle,
+) {
+    loop {
+        let next = {
+            let mut queue = queue.lock().await;
+            match service.next_queued() {
+                Ok(Some(task)) => {
+                    let cancel = Arc::new(AtomicBool::new(false));
+                    let task_id = task.task_id.clone();
+                    queue.active = Some(ActiveDownload {
+                        task_id: task_id.clone(),
+                        cancel: Arc::clone(&cancel),
+                    });
+                    Some((task_id, cancel))
+                }
+                Ok(None) => {
+                    queue.active = None;
+                    queue.worker_running = false;
+                    None
+                }
+                Err(error) => {
+                    queue.active = None;
+                    queue.worker_running = false;
+                    eprintln!("chapter download queue stopped: {error}");
+                    None
+                }
+            }
+        };
+        let Some((task_id, cancel)) = next else {
+            break;
+        };
+
+        let progress_app = app.clone();
+        let _ = service
+            .download(
+                &task_id,
+                move || cancel.load(Ordering::SeqCst),
+                move |event| {
+                    let _ = progress_app.emit(CHAPTER_DOWNLOAD_EVENT, &event);
+                },
+            )
+            .await;
+
+        let mut queue = queue.lock().await;
+        if queue
+            .active
+            .as_ref()
+            .is_some_and(|active| active.task_id == task_id)
+        {
+            queue.active = None;
+        }
     }
 }
 
@@ -100,12 +144,22 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let service = Arc::new(PlatformDownloadService::new(
         data_dir.join("poc.sqlite"),
         data_dir.join("chapter-downloads"),
-        MockReaderTransport::with_delay(Duration::from_millis(200)),
+        MockReaderTransport::with_delay(Duration::from_secs(1)),
     ));
     service.recover_interrupted()?;
     app.manage(DownloadManager {
         service,
-        active: Arc::new(Mutex::new(None)),
+        queue: Arc::new(Mutex::new(QueueState {
+            active: None,
+            worker_running: false,
+        })),
+        submission: Mutex::new(()),
+    });
+
+    let app_handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        let manager = app_handle.state::<DownloadManager>();
+        manager.ensure_worker(app_handle.clone()).await;
     });
     Ok(())
 }
@@ -129,7 +183,8 @@ pub async fn download_chapter(
 #[tauri::command]
 pub async fn cancel_chapter_download(
     task_id: String,
+    app: AppHandle,
     state: State<'_, DownloadManager>,
 ) -> Result<(), CommandError> {
-    state.cancel(&task_id).await
+    state.cancel(app, &task_id).await
 }

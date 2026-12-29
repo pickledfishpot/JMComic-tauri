@@ -30,13 +30,18 @@ export function DownloadsPage() {
     onSuccess: invalidateTasks,
   });
   const actionError = downloadMutation.error ?? cancelMutation.error;
+  const queuePositions = new Map(
+    (tasks ?? [])
+      .filter((task) => task.status === "queued")
+      .map((task, index) => [task.taskId, index + 1] as const),
+  );
 
   return (
     <div className="page-stack">
       <PageHeader
         eyebrow="Downloads"
         title="下载"
-        description="单章节任务串行下载，支持取消以及失败或取消后的断点重试。"
+        description="多章节按提交顺序排队，单任务串行下载，支持取消以及失败或取消后的断点重试。"
       />
 
       {isLoading ? <p className="loading">正在读取下载任务…</p> : null}
@@ -65,6 +70,9 @@ export function DownloadsPage() {
                 <span className={`status-badge status-${task.status}`}>
                   {statusLabels[task.status]}
                 </span>
+                {task.status === "queued" ? (
+                  <span>排队第 {queuePositions.get(task.taskId)} 位</span>
+                ) : null}
                 {task.status === "queued" || task.status === "running" ? (
                   <button
                     type="button"

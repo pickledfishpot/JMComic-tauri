@@ -293,8 +293,21 @@ describe("desktop application", () => {
     expect(screen.getByText("已完成")).toBeInTheDocument();
   });
 
-  it("starts a chapter download from catalog details", async () => {
+  it("queues multiple chapter downloads from catalog details", async () => {
     window.location.hash = "#/library/100002";
+    mockedDownloadChapter.mockImplementation((chapterId) =>
+      Promise.resolve({
+        ...completedDownloadTask,
+        taskId: chapterId,
+        chapterId,
+        title:
+          chapterId === "100002-chapter-001"
+            ? "Typed commands"
+            : "Async transports",
+        status: "queued",
+        completedPages: 0,
+      }),
+    );
     const user = userEvent.setup();
     render(<App />);
 
@@ -302,11 +315,59 @@ describe("desktop application", () => {
       name: "下载",
     });
     await user.click(downloadButtons[0]);
-
     expect(await screen.findByRole("status")).toHaveTextContent(
-      "下载任务已提交：Typed commands",
+      "已加入下载队列：Typed commands",
     );
-    expect(mockedDownloadChapter).toHaveBeenCalledWith("100002-chapter-001");
+
+    await user.click(downloadButtons[1]);
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "已加入下载队列：Async transports",
+    );
+    expect(mockedDownloadChapter).toHaveBeenNthCalledWith(
+      1,
+      "100002-chapter-001",
+    );
+    expect(mockedDownloadChapter).toHaveBeenNthCalledWith(
+      2,
+      "100002-chapter-002",
+    );
+  });
+
+  it("shows queue positions and cancels a pending chapter download", async () => {
+    mockedGetChapterDownloads.mockResolvedValue([
+      {
+        ...completedDownloadTask,
+        status: "running",
+        completedPages: 1,
+      },
+      {
+        ...completedDownloadTask,
+        taskId: "100002-chapter-002",
+        chapterId: "100002-chapter-002",
+        title: "Async transports",
+        status: "queued",
+        completedPages: 0,
+      },
+      {
+        ...completedDownloadTask,
+        taskId: "100002-chapter-003",
+        chapterId: "100002-chapter-003",
+        title: "Third chapter",
+        status: "queued",
+        completedPages: 0,
+      },
+    ]);
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.click(await screen.findByRole("link", { name: "下载" }));
+    expect(await screen.findByText("排队第 1 位")).toBeInTheDocument();
+    expect(screen.getByText("排队第 2 位")).toBeInTheDocument();
+
+    await user.click(screen.getAllByRole("button", { name: "取消" })[1]);
+    expect(mockedCancelChapterDownload).toHaveBeenCalledWith(
+      "100002-chapter-002",
+    );
   });
 
   it("cancels active and retries failed chapter downloads", async () => {

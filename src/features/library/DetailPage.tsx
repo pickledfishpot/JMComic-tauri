@@ -174,7 +174,9 @@ export function DetailPage() {
             <p className="download-feedback" role="status">
               {downloadMutation.data.status === "completed"
                 ? `章节已下载：${downloadMutation.data.title}`
-                : `下载任务已提交：${downloadMutation.data.title}`}
+                : downloadMutation.data.status === "queued"
+                  ? `已加入下载队列：${downloadMutation.data.title}`
+                  : `下载任务已提交：${downloadMutation.data.title}`}
             </p>
           ) : null}
         </>

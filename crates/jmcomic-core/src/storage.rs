@@ -4,7 +4,7 @@ use rusqlite::Connection;
 
 use crate::CoreError;
 
-const SCHEMA_VERSION: u32 = 5;
+const SCHEMA_VERSION: u32 = 6;
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     if let Some(parent) = path.parent() {
@@ -41,7 +41,8 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                total_pages INTEGER NOT NULL,
                completed_pages INTEGER NOT NULL,
                catalog_title TEXT NOT NULL DEFAULT '',
-               author TEXT NOT NULL DEFAULT ''
+               author TEXT NOT NULL DEFAULT '',
+               queue_order INTEGER NOT NULL DEFAULT 0
              );
              CREATE TABLE IF NOT EXISTS chapter_download_page (
                task_id TEXT NOT NULL,
@@ -76,6 +77,13 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                    ADD COLUMN catalog_title TEXT NOT NULL DEFAULT '';
                  ALTER TABLE chapter_download_task
                    ADD COLUMN author TEXT NOT NULL DEFAULT '';",
+            )?;
+        }
+        if (2..SCHEMA_VERSION).contains(&version) {
+            transaction.execute_batch(
+                "ALTER TABLE chapter_download_task
+                   ADD COLUMN queue_order INTEGER NOT NULL DEFAULT 0;
+                 UPDATE chapter_download_task SET queue_order = rowid;",
             )?;
         }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -152,14 +160,62 @@ mod tests {
 
         let connection = open_database(&path).unwrap();
 
-        let (catalog_title, author): (String, String) = connection
+        let (catalog_title, author, queue_order): (String, String, i64) = connection
             .query_row(
-                "SELECT catalog_title, author FROM chapter_download_task WHERE task_id = '100002-chapter-001'",
+                "SELECT catalog_title, author, queue_order FROM chapter_download_task WHERE task_id = '100002-chapter-001'",
                 [],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap();
         assert_eq!(catalog_title, "");
         assert_eq!(author, "");
+        assert!(queue_order > 0);
+    }
+
+    #[test]
+    fn schema_v5_preserves_download_queue_order() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("poc.sqlite");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE chapter_download_task (
+                   task_id TEXT PRIMARY KEY,
+                   catalog_id TEXT NOT NULL,
+                   chapter_id TEXT NOT NULL UNIQUE,
+                   title TEXT NOT NULL,
+                   status TEXT NOT NULL,
+                   total_pages INTEGER NOT NULL,
+                   completed_pages INTEGER NOT NULL,
+                   catalog_title TEXT NOT NULL DEFAULT '',
+                   author TEXT NOT NULL DEFAULT ''
+                 );
+                 INSERT INTO chapter_download_task VALUES (
+                   'chapter-b', 'catalog', 'chapter-b', 'B', 'queued', 1, 0, 'Catalog', 'Author'
+                 );
+                 INSERT INTO chapter_download_task VALUES (
+                   'chapter-a', 'catalog', 'chapter-a', 'A', 'queued', 1, 0, 'Catalog', 'Author'
+                 );
+                 PRAGMA user_version = 5;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = open_database(&path).unwrap();
+
+        let version: u32 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        let queue_order: Vec<(String, i64)> = connection
+            .prepare("SELECT task_id, queue_order FROM chapter_download_task ORDER BY queue_order")
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(queue_order[0].0, "chapter-b");
+        assert_eq!(queue_order[1].0, "chapter-a");
+        assert!(queue_order[0].1 < queue_order[1].1);
     }
 }

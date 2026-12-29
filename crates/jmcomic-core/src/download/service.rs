@@ -29,12 +29,12 @@ impl<T: ReaderTransport> DownloadService<T> {
         let connection = self.connection()?;
         connection.execute(
             "UPDATE chapter_download_task SET status = 'failed'
-             WHERE status IN ('queued', 'running')",
+             WHERE status = 'running'",
             [],
         )?;
         connection.execute(
             "UPDATE chapter_download_page SET status = 'failed'
-             WHERE status IN ('queued', 'running')",
+             WHERE status = 'running'",
             [],
         )?;
         recount_all(&connection)?;
@@ -45,12 +45,48 @@ impl<T: ReaderTransport> DownloadService<T> {
         let connection = self.connection()?;
         let mut statement = connection.prepare(
             "SELECT task_id, catalog_id, chapter_id, title, status, total_pages, completed_pages
-             FROM chapter_download_task ORDER BY task_id",
+             FROM chapter_download_task ORDER BY queue_order, task_id",
         )?;
         let tasks = statement
             .query_map([], task_from_row)?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(tasks)
+    }
+
+    pub fn next_queued(&self) -> Result<Option<ChapterDownloadTask>, CoreError> {
+        let connection = self.connection()?;
+        connection
+            .query_row(
+                "SELECT task_id, catalog_id, chapter_id, title, status, total_pages, completed_pages
+                 FROM chapter_download_task WHERE status = 'queued'
+                 ORDER BY queue_order, task_id LIMIT 1",
+                [],
+                task_from_row,
+            )
+            .optional()
+            .map_err(Into::into)
+    }
+
+    pub fn cancel_queued(&self, task_id: &str) -> Result<Option<ChapterDownloadTask>, CoreError> {
+        let mut connection = self.connection()?;
+        let transaction = connection.transaction()?;
+        let changed = transaction.execute(
+            "UPDATE chapter_download_task SET status = 'cancelled'
+             WHERE task_id = ?1 AND status = 'queued'",
+            [task_id],
+        )?;
+        if changed == 0 {
+            return Ok(None);
+        }
+        transaction.execute(
+            "UPDATE chapter_download_page SET status = 'cancelled'
+             WHERE task_id = ?1 AND status != 'completed'",
+            [task_id],
+        )?;
+        recount(&transaction, task_id)?;
+        let task = self.task_from_connection(&transaction, task_id)?;
+        transaction.commit()?;
+        Ok(Some(task))
     }
 
     pub async fn create_or_retry(
@@ -157,11 +193,12 @@ impl<T: ReaderTransport> DownloadService<T> {
 
         let should_start = match existing_status.as_deref() {
             None => {
+                let queue_order = next_queue_order(&transaction)?;
                 transaction.execute(
                     "INSERT INTO chapter_download_task (
                        task_id, catalog_id, chapter_id, title, status, total_pages, completed_pages,
-                       catalog_title, author
-                     ) VALUES (?1, ?2, ?3, ?4, 'queued', ?5, 0, ?6, ?7)",
+                       catalog_title, author, queue_order
+                     ) VALUES (?1, ?2, ?3, ?4, 'queued', ?5, 0, ?6, ?7, ?8)",
                     params![
                         chapter.id,
                         chapter.catalog_id,
@@ -170,6 +207,7 @@ impl<T: ReaderTransport> DownloadService<T> {
                         chapter.pages.len() as u32,
                         chapter.catalog_title,
                         chapter.author,
+                        queue_order,
                     ],
                 )?;
                 for (index, page) in chapter.pages.iter().enumerate() {
@@ -218,9 +256,11 @@ impl<T: ReaderTransport> DownloadService<T> {
                             params![chapter.id, page.page_id, status_str(next_status)],
                         )?;
                     }
+                    let queue_order = next_queue_order(&transaction)?;
                     transaction.execute(
-                        "UPDATE chapter_download_task SET status = 'queued' WHERE task_id = ?1",
-                        [&chapter.id],
+                        "UPDATE chapter_download_task
+                         SET status = 'queued', queue_order = ?2 WHERE task_id = ?1",
+                        params![chapter.id, queue_order],
                     )?;
                 }
                 should_start
@@ -416,6 +456,16 @@ fn task_from_row(row: &Row<'_>) -> rusqlite::Result<ChapterDownloadTask> {
         total_pages: row.get(5)?,
         completed_pages: row.get(6)?,
     })
+}
+
+fn next_queue_order(connection: &Connection) -> Result<i64, CoreError> {
+    connection
+        .query_row(
+            "SELECT COALESCE(MAX(queue_order), 0) + 1 FROM chapter_download_task",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(Into::into)
 }
 
 fn recount(connection: &Connection, task_id: &str) -> Result<(), CoreError> {

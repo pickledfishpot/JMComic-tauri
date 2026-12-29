@@ -17,6 +17,7 @@ mod tests {
     use crate::{CoreError, DownloadStatus, reader::MockReaderTransport};
 
     const CHAPTER_ID: &str = "100002-chapter-001";
+    const SECOND_CHAPTER_ID: &str = "100002-chapter-002";
 
     fn service(temp: &TempDir) -> DownloadService<MockReaderTransport> {
         service_with_transport(temp, MockReaderTransport::default())
@@ -222,6 +223,85 @@ mod tests {
             .unwrap();
         assert_eq!(task.status, DownloadStatus::Completed);
         assert!(page_path(&temp, 2, false).exists());
+    }
+
+    #[tokio::test]
+    async fn queued_tasks_run_in_fifo_order_and_retry_moves_to_back() {
+        let temp = TempDir::new().unwrap();
+        let service = service(&temp);
+        service.create_or_retry(CHAPTER_ID).await.unwrap();
+        service.create_or_retry(SECOND_CHAPTER_ID).await.unwrap();
+        let (_, duplicate_start) = service.create_or_retry(SECOND_CHAPTER_ID).await.unwrap();
+        assert!(!duplicate_start);
+
+        let queued = service.snapshot().unwrap();
+        assert_eq!(queued[0].chapter_id, CHAPTER_ID);
+        assert_eq!(queued[1].chapter_id, SECOND_CHAPTER_ID);
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            CHAPTER_ID
+        );
+
+        let cancelled = service.cancel_queued(CHAPTER_ID).unwrap().unwrap();
+        assert_eq!(cancelled.status, DownloadStatus::Cancelled);
+        assert!(service.cancel_queued(CHAPTER_ID).unwrap().is_none());
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            SECOND_CHAPTER_ID
+        );
+
+        let (_, retry) = service.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert!(retry);
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            SECOND_CHAPTER_ID
+        );
+        service
+            .download(SECOND_CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(
+            service.next_queued().unwrap().unwrap().chapter_id,
+            CHAPTER_ID
+        );
+        service
+            .download(CHAPTER_ID, || false, |_| {})
+            .await
+            .unwrap();
+        assert!(service.next_queued().unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn restart_preserves_pending_queue_and_only_fails_running_task() {
+        let temp = TempDir::new().unwrap();
+        let initial = service(&temp);
+        initial.create_or_retry(CHAPTER_ID).await.unwrap();
+        initial.create_or_retry(SECOND_CHAPTER_ID).await.unwrap();
+        let connection = rusqlite::Connection::open(temp.path().join("poc.sqlite")).unwrap();
+        connection
+            .execute_batch(
+                "UPDATE chapter_download_task SET status = 'running' WHERE task_id = '100002-chapter-001';
+                 UPDATE chapter_download_page SET status = 'running'
+                 WHERE task_id = '100002-chapter-001' AND page_index = 1;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let reopened = service(&temp);
+        reopened.recover_interrupted().unwrap();
+        let tasks = reopened.snapshot().unwrap();
+        assert_eq!(tasks[0].status, DownloadStatus::Failed);
+        assert_eq!(tasks[1].status, DownloadStatus::Queued);
+        assert_eq!(
+            reopened.next_queued().unwrap().unwrap().chapter_id,
+            SECOND_CHAPTER_ID
+        );
+
+        reopened.create_or_retry(CHAPTER_ID).await.unwrap();
+        assert_eq!(
+            reopened.next_queued().unwrap().unwrap().chapter_id,
+            SECOND_CHAPTER_ID
+        );
     }
 
     #[tokio::test]
