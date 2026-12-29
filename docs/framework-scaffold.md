@@ -93,7 +93,7 @@ pnpm quality
 
 当前结果：
 
-- React：30 个测试通过，覆盖桌面导航、目录搜索、详情章节、在线/离线阅读导航、本地下载与图库、阅读进度恢复与保存、最近阅读续读、错误状态和 PoC 交互。
+- React：32 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情章节、本地下载与图库、阅读进度、最近阅读、错误状态和 PoC 交互。
 - Rust workspace：72 个测试通过，其中 core 69 个、Tauri 3 个；包含 ts-rs 导出、目录与详情 HTTP 契约、schema v4 升级、下载恢复、离线文件校验、阅读进度与离线可用性、登录会话和路径安全检查。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
@@ -116,12 +116,22 @@ pnpm quality
 
 桌面应用装配：
 
+- `AppLayout` 通过共享 runtime 查询的 `RuntimeInfo.desktop` 选择 `DesktopLayout` 或 `MobileLayout`，不使用 User-Agent；runtime 查询永不过期，布局与设置页共享缓存。
+- `DesktopLayout` 保留侧边栏、折叠、退出和开发 PoC 入口；`AppOutlet` 与 `useLogout` 在两个平台布局间复用。
 - HashRouter 默认进入 `/library`，并提供 `/library/:id`、`/reader/:chapterId`、`/offline`、`/offline/:chapterId`、`/downloads`、`/history`、`/settings` 和 `/dev/poc`。
 - `VITE_ENABLE_POC=false` 可关闭 PoC 导航入口和路由。
 - TanStack Query 管理 command 查询、变更、缓存失效和错误状态。
 - Zustand 仅保存侧栏折叠状态，不保存下载领域数据。
 - `DownloadEventsProvider` 统一订阅下载事件并失效快照查询；路由级错误边界隔离页面渲染错误。
 - 目录搜索页读取目录 mock 数据，下载页读取正式章节持久化任务，设置页显示运行时信息；PoC 任务仅出现在开发页面。
+
+移动布局骨架：
+
+- `MobileLayout` 提供顶部栏和目录、图库、下载、最近、设置五项底部导航，导航配置与桌面共享，PoC 不进入移动导航。
+- `/reader/:chapterId` 与 `/offline/:chapterId` 使用沉浸模式，隐藏顶部栏和底部导航，保留阅读器自己的返回操作。
+- `index.html` 使用 `viewport-fit=cover`；顶部栏、底部导航和页面内容通过 `env(safe-area-inset-*)` 预留系统区域，触摸目标至少 44px。
+- 组件测试覆盖 Android/iOS runtime 下的底部导航与沉浸路由；真实 Android/iOS safe area、键盘、返回键、旋转和 WebView 行为尚未验收。
+- debug 构建可设置 `JMCOMIC_FORCE_MOBILE_LAYOUT=1` 在桌面系统预览移动布局，release 忽略该变量；预览不改变真实平台能力。
 
 登录与会话：
 
@@ -192,6 +202,7 @@ pnpm tauri build --debug --bundles app
 - 正式章节下载创建、进度展示、取消和断点重试已通过 macOS 人工验收；重启与文件对账具有 Rust 自动化覆盖。
 - 本地图库搜索、离线多页图片、前后章导航、返回图库和元数据补齐已通过 macOS 人工验收。
 - 阅读页码恢复、可见页保存、最近阅读更新和离线续读已通过 macOS 人工验收。
+- 桌面侧边栏回归、强制移动布局的顶部栏、底部导航和阅读沉浸模式已通过 macOS 人工预览。
 - 尚未做签名、公证或 DMG 安装验收。
 
 Windows 当前限制：

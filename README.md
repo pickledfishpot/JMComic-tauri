@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面应用装配、mock 登录会话、目录搜索、漫画详情、阅读器、正式单章下载、本地图库、最近阅读和独立 PoC，尚无真实 JM 上游业务。`/reader/:chapterId` 与 `/offline/:chapterId` 共用阅读进度，支持可见页防抖保存和恢复定位；`/history` 提供最近阅读与在线/离线续读。下载页支持单任务串行下载、进度、取消和断点重试；共享 SQLite schema v4 支持下载、离线元数据和阅读进度持久化。目录 Transport 可使用内存 fixture 或本地 HTTP mock，macOS 会话秘密存入 Keychain。iOS/Android/Windows 环境验证暂缓。
+当前包含四端框架、桌面/移动平台布局、mock 登录会话、目录搜索、漫画详情、阅读器、正式单章下载、本地图库、最近阅读和独立 PoC，尚无真实 JM 上游业务。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持移动沉浸模式与 safe area。`/reader/:chapterId` 与 `/offline/:chapterId` 共用阅读进度，`/history` 提供最近阅读与在线/离线续读；共享 SQLite schema v4 支持下载、离线元数据和阅读进度持久化。真实 Android/iOS 环境验证暂缓。
 
 ## 环境版本
 
@@ -22,6 +22,16 @@ pnpm quality                      # 本地格式、lint、类型、测试和 Cli
 pnpm tauri build --debug --no-bundle
 pnpm tauri build --debug --bundles app  # macOS .app
 ```
+
+在桌面系统预览移动布局（仅 debug 构建生效）：
+
+```bash
+JMCOMIC_FORCE_MOBILE_LAYOUT=1 pnpm tauri dev
+# 或直接启动已构建的 debug .app 二进制
+JMCOMIC_FORCE_MOBILE_LAYOUT=1 target/debug/bundle/macos/jmcomic-tauri.app/Contents/MacOS/jmcomic-tauri
+```
+
+启动前需退出已有实例。该变量只用于布局预览，不改变真实平台能力，release 构建会忽略。
 
 单项检查：
 

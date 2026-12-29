@@ -151,6 +151,7 @@ React 按钮
 
 ### 当前进展
 
+- `AppLayout` 已按 Rust runtime 分离 `DesktopLayout` 与 `MobileLayout`，桌面侧边栏、共享导航和 runtime 缓存测试通过；macOS 桌面回归与强制移动布局人工预览均已通过。
 - 已建立 HashRouter 桌面导航、图库/下载/设置路由和路由级错误边界。
 - 当前 PoC 独立为 `/dev/poc`，可用 `VITE_ENABLE_POC=false` 关闭入口和路由。
 - TanStack Query 管理 command 查询与变更，Zustand 仅管理侧栏折叠状态。
@@ -202,6 +203,10 @@ macOS：
 
 ## 7. 阶段 4：Android 产品化
 
+### 当前进展
+
+- 共享 `MobileLayout` 已提供底部导航、safe area 和阅读沉浸模式，Android runtime 组件测试通过；真实 Android WebView、返回键、键盘、旋转和系统区域尚未验收。
+
 ### 工作内容
 
 - 设计移动端导航和布局，不直接缩小桌面页面。
@@ -221,6 +226,10 @@ macOS：
 - 安装真实构建产物完成冒烟，权限请求与功能使用匹配。
 
 ## 8. 阶段 5：iOS 产品化
+
+### 当前进展
+
+- 共享 `MobileLayout` 已提供底部导航、safe area 和阅读沉浸模式，iOS runtime 组件测试通过；真实 WKWebView、键盘、scene 生命周期和 Home Indicator 区域尚未验收。
 
 ### 工作内容
 

@@ -21,13 +21,19 @@ struct RuntimeInfo {
     desktop: bool,
 }
 
+fn force_mobile_layout() -> bool {
+    cfg!(debug_assertions)
+        && std::env::var("JMCOMIC_FORCE_MOBILE_LAYOUT")
+            .is_ok_and(|value| value == "1" || value.eq_ignore_ascii_case("true"))
+}
+
 #[tauri::command]
 fn runtime_info() -> RuntimeInfo {
     RuntimeInfo {
         product_name: env!("CARGO_PKG_NAME"),
         version: env!("CARGO_PKG_VERSION"),
         platform: std::env::consts::OS,
-        desktop: cfg!(desktop),
+        desktop: cfg!(desktop) && !force_mobile_layout(),
     }
 }
 

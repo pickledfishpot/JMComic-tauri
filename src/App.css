@@ -791,6 +791,108 @@ a.catalog-card:focus-visible,
   background: #191c24;
 }
 
+.layout-error {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 24px;
+  background: #111318;
+}
+
+.mobile-app {
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: #e8eaf0;
+  background:
+    radial-gradient(circle at 20% 20%, rgb(71 85 135 / 20%), transparent 42%),
+    #111318;
+}
+
+.mobile-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 60px;
+  padding: env(safe-area-inset-top) 16px 0;
+  border-bottom: 1px solid rgb(255 255 255 / 8%);
+  background: rgb(19 21 27 / 96%);
+}
+
+.mobile-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.mobile-logout {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 10px;
+  color: #a6acb9;
+  background: transparent;
+}
+
+.mobile-page-content {
+  padding: 20px 16px calc(88px + env(safe-area-inset-bottom));
+}
+
+.mobile-bottom-nav {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2px;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+  border-top: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(19 21 27 / 97%);
+}
+
+.mobile-nav-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 0;
+  min-height: 54px;
+  border-radius: 10px;
+  color: #969eac;
+  font-size: 11px;
+  text-decoration: none;
+}
+
+.mobile-nav-icon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.mobile-nav-link.active {
+  color: #e8eaf0;
+  background: #293141;
+}
+
+.mobile-nav-link.active .mobile-nav-icon {
+  color: #111318;
+  background: #91a7e8;
+}
+
+.mobile-immersive .mobile-page-content {
+  padding: 16px 12px calc(20px + env(safe-area-inset-bottom));
+}
+
 .login-page {
   display: grid;
   min-height: 100vh;

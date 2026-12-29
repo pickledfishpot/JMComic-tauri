@@ -42,11 +42,12 @@ pnpm format:check
 React → src/platform 类型化 adapter → src-tauri → Rust core → platform ports
 ```
 
-- `src/app/`：Providers、HashRouter、桌面布局、路由和错误边界。
+- `src/app/`：Providers、HashRouter、桌面/移动平台布局、路由和错误边界。
 - `src/features/`：按认证、图库、下载、设置和开发 PoC 拆分页面、组件和 hooks。
 - `src/platform/`：唯一 Tauri API 入口，组件不得散落调用 `invoke()`、`listen()`。
 - `src/platform/generated/`：由 ts-rs 在 Rust 测试时生成，不手动编辑。
 - `src/shared/`：无业务归属的通用组件、类型和工具。
+- `AppLayout` 只根据 Rust `RuntimeInfo.desktop` 选择 `DesktopLayout` 或 `MobileLayout`，不使用 User-Agent 猜平台；导航配置与退出逻辑共享，移动阅读页隐藏导航并使用 safe area。
 - `src-tauri`：窗口、生命周期、权限、IPC 和平台适配，不承载核心业务规则。
 - `crates/jmcomic-core/`：独立 Rust core，必须能脱离 Tauri/WebView 测试，不反向依赖 React 或 Tauri 类型。
 - 网络传输、后台下载、安全存储、文件和生命周期通过平台端口注入，不要求所有平台共用同一个 HTTP 栈。

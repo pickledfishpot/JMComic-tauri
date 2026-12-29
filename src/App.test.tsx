@@ -28,6 +28,7 @@ import { getSession, login, logout } from "./platform/session";
 
 vi.mock("./platform/runtime", () => ({
   getRuntimeInfo: vi.fn(),
+  runtimeKeys: { info: ["runtime", "info"] },
 }));
 
 vi.mock("./platform/offline", () => ({
@@ -332,16 +333,62 @@ describe("desktop application", () => {
     );
   });
 
-  it("shows runtime command errors in settings", async () => {
-    mockedGetRuntimeInfo.mockRejectedValue(new Error("IPC unavailable"));
+  it("uses bottom navigation on mobile platforms", async () => {
+    mockedGetRuntimeInfo.mockResolvedValue({
+      productName: "jmcomic-tauri",
+      version: "0.1.0",
+      platform: "android",
+      desktop: false,
+    });
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+
+    expect(
+      await screen.findByRole("navigation", { name: "移动端主导航" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "主导航" })).toBeNull();
+    expect(container.querySelector(".desktop-app")).toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "本地图库" }));
+    expect(
+      await screen.findByRole("heading", { name: "本地图库" }),
+    ).toBeInTheDocument();
+  });
+
+  it("hides mobile navigation in immersive reader routes", async () => {
+    window.location.hash = "#/reader/100002-chapter-001";
+    mockedGetRuntimeInfo.mockResolvedValue({
+      productName: "jmcomic-tauri",
+      version: "0.1.0",
+      platform: "ios",
+      desktop: false,
+    });
+    const { container } = render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("navigation", { name: "移动端主导航" }),
+    ).toBeNull();
+    expect(container.querySelector(".mobile-topbar")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "← 返回漫画详情" }),
+    ).toBeInTheDocument();
+  });
+
+  it("handles runtime errors before choosing a layout", async () => {
+    mockedGetRuntimeInfo.mockRejectedValueOnce(new Error("IPC unavailable"));
     const user = userEvent.setup();
     render(<App />);
-
-    await user.click(await screen.findByRole("link", { name: "设置" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "IPC unavailable",
     );
+    await user.click(screen.getByRole("button", { name: "重试" }));
+    expect(
+      await screen.findByRole("heading", { name: "目录搜索" }),
+    ).toBeInTheDocument();
   });
 
   it("searches the catalog through the core adapter", async () => {

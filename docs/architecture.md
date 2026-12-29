@@ -129,6 +129,8 @@ React → src-tauri → jmcomic-core
 - 阅读器、下载等高吞吐状态使用细粒度订阅，避免整棵应用树随进度事件重渲染。
 - 桌面和移动端共享领域 hooks 与基础组件，不强行共享所有页面。
 
+当前 `AppLayout` 根据 Rust `RuntimeInfo.desktop` 选择平台布局，不读取 User-Agent。`DesktopLayout` 提供侧边栏，`MobileLayout` 提供顶部栏与五项底部导航；共享导航配置、`AppOutlet` 和退出逻辑。移动在线/离线阅读路由隐藏导航并启用沉浸布局，`viewport-fit=cover` 与 `env(safe-area-inset-*)` 处理系统区域。组件测试不等同于真实 Android/iOS 验收。
+
 ## 5. IPC 与错误契约
 
 - Rust serde 类型是 IPC 契约的单一事实源，构建期生成或校验 TypeScript 绑定。

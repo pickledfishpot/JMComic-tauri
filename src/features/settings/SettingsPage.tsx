@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { errorMessage } from "../../platform/errors";
-import { getRuntimeInfo } from "../../platform/runtime";
+import { getRuntimeInfo, runtimeKeys } from "../../platform/runtime";
 import { PageHeader } from "../../shared/ui/PageHeader";
 
 export function SettingsPage() {
@@ -9,8 +9,9 @@ export function SettingsPage() {
     error,
     isLoading,
   } = useQuery({
-    queryKey: ["runtime", "info"],
+    queryKey: runtimeKeys.info,
     queryFn: getRuntimeInfo,
+    staleTime: Infinity,
   });
 
   return (
