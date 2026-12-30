@@ -1,6 +1,28 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum CatalogSort {
+    #[default]
+    Latest,
+    MostViewed,
+    MostImages,
+    MostLiked,
+}
+
+impl CatalogSort {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Latest => "mr",
+            Self::MostViewed => "mv",
+            Self::MostImages => "mp",
+            Self::MostLiked => "tf",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

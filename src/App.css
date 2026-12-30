@@ -491,6 +491,34 @@ button:disabled {
   outline: none;
 }
 
+.catalog-sort {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #a6acb9;
+  font-size: 14px;
+}
+
+.catalog-sort select {
+  padding: 8px 10px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  color: #e8eaf0;
+  background: #1c2028;
+}
+
+.catalog-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.catalog-pagination span {
+  color: #a6acb9;
+  font-size: 13px;
+}
+
 .catalog-total {
   margin: 0;
   color: #a6acb9;

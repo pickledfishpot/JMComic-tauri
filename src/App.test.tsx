@@ -94,7 +94,13 @@ vi.mock("./platform/catalog", () => ({
   getCatalogDetail: vi.fn(),
   loadCatalogCover: vi.fn(),
   catalogKeys: {
-    search: (query: string) => ["catalog", "search", query],
+    search: (query: string, page = 1, sort = "latest") => [
+      "catalog",
+      "search",
+      query,
+      page,
+      sort,
+    ],
     detail: (id: string) => ["catalog", "detail", id],
   },
 }));
@@ -665,7 +671,55 @@ describe("desktop application", () => {
     await user.click(screen.getByRole("button", { name: "搜索" }));
 
     expect(await screen.findByText("Tauri Field Guide")).toBeInTheDocument();
-    expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri");
+    expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri", 1, "latest");
+  });
+
+  it("paginates and changes catalog sorting", async () => {
+    mockedSearchCatalog.mockImplementation(async (_query, page = 1) => ({
+      items:
+        page === 1
+          ? [
+              {
+                id: "100001",
+                title: "Rust Core Handbook",
+                author: "Ferris",
+                coverId: "mock-cover",
+                tags: ["rust"],
+              },
+              {
+                id: "100002",
+                title: "Tauri Field Guide",
+                author: "WebView Team",
+                coverId: "mock-cover",
+                tags: ["tauri"],
+              },
+            ]
+          : [
+              {
+                id: "100003",
+                title: "Offline Reader",
+                author: "Library Team",
+                coverId: "mock-cover",
+                tags: ["offline"],
+              },
+            ],
+      total: 3,
+      query: "tauri",
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByLabelText("搜索漫画"), "tauri");
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+    expect(await screen.findByText("Tauri Field Guide")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "下一页" }));
+    expect(await screen.findByText("Offline Reader")).toBeInTheDocument();
+    expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri", 2, "latest");
+    expect(screen.getByText("第 2 / 2 页")).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("排序方式"), "most_viewed");
+    expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri", 1, "most_viewed");
   });
 
   it("shows an initial search prompt instead of an empty result", async () => {

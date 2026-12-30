@@ -1,6 +1,6 @@
 use crate::{CoreError, ImagePayload};
 
-use super::{CatalogDetail, CatalogPage, CatalogTransport};
+use super::{CatalogDetail, CatalogPage, CatalogSort, CatalogTransport};
 
 pub struct CatalogService<T: CatalogTransport> {
     transport: T,
@@ -19,6 +19,24 @@ impl<T: CatalogTransport> CatalogService<T> {
             ));
         }
         self.transport.search(query).await
+    }
+
+    pub async fn search_page(
+        &self,
+        query: &str,
+        page: u32,
+        sort: CatalogSort,
+    ) -> Result<CatalogPage, CoreError> {
+        let query = query.trim();
+        if query.chars().count() > 50 {
+            return Err(CoreError::InvalidInput(
+                "搜索关键词不能超过 50 个字符".into(),
+            ));
+        }
+        if page == 0 {
+            return Err(CoreError::InvalidInput("页码必须从 1 开始".into()));
+        }
+        self.transport.search_page(query, page, sort).await
     }
 
     pub async fn detail(&self, id: &str) -> Result<CatalogDetail, CoreError> {

@@ -2,10 +2,19 @@ use std::future::Future;
 
 use crate::{CoreError, ImagePayload};
 
-use super::{CatalogDetail, CatalogPage, CatalogSummary, ChapterSummary};
+use super::{CatalogDetail, CatalogPage, CatalogSort, CatalogSummary, ChapterSummary};
 
 pub trait CatalogTransport: Send + Sync {
     fn search(&self, query: &str) -> impl Future<Output = Result<CatalogPage, CoreError>> + Send;
+
+    fn search_page(
+        &self,
+        query: &str,
+        _page: u32,
+        _sort: CatalogSort,
+    ) -> impl Future<Output = Result<CatalogPage, CoreError>> + Send {
+        self.search(query)
+    }
 
     fn detail(&self, id: &str) -> impl Future<Output = Result<CatalogDetail, CoreError>> + Send;
 

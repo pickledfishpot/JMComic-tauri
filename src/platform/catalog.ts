@@ -1,14 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { CatalogDetail } from "./generated/CatalogDetail";
 import type { CatalogPage } from "./generated/CatalogPage";
+import type { CatalogSort } from "./generated/CatalogSort";
 
 export const catalogKeys = {
-  search: (query: string) => ["catalog", "search", query] as const,
+  search: (query: string, page = 1, sort: CatalogSort = "latest") =>
+    ["catalog", "search", query, page, sort] as const,
   detail: (id: string) => ["catalog", "detail", id] as const,
 };
 
-export function searchCatalog(query: string): Promise<CatalogPage> {
-  return invoke<CatalogPage>("catalog_search", { query });
+export function searchCatalog(
+  query: string,
+  page = 1,
+  sort: CatalogSort = "latest",
+): Promise<CatalogPage> {
+  return invoke<CatalogPage>("catalog_search", { query, page, sort });
 }
 
 export function getCatalogDetail(id: string): Promise<CatalogDetail> {
@@ -21,5 +27,6 @@ export function loadCatalogCover(imageId: string): Promise<boolean> {
 
 export type { CatalogDetail } from "./generated/CatalogDetail";
 export type { CatalogPage } from "./generated/CatalogPage";
+export type { CatalogSort } from "./generated/CatalogSort";
 export type { CatalogSummary } from "./generated/CatalogSummary";
 export type { ChapterSummary } from "./generated/ChapterSummary";

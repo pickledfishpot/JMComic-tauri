@@ -3,8 +3,8 @@ use std::{env, sync::Arc, time::Duration};
 use jmcomic_core::{
     CoreError, ImagePayload,
     catalog::{
-        CatalogDetail, CatalogPage, CatalogService, CatalogTransport, HttpCatalogTransport,
-        JmCatalogTransport, MockCatalogTransport,
+        CatalogDetail, CatalogPage, CatalogService, CatalogSort, CatalogTransport,
+        HttpCatalogTransport, JmCatalogTransport, MockCatalogTransport,
     },
 };
 use tauri::{Manager, State};
@@ -27,6 +27,19 @@ impl CatalogTransport for PlatformCatalogTransport {
             Self::Mock(transport) => transport.search(query).await,
             Self::Http(transport) => transport.search(query).await,
             Self::Jm(transport) => transport.search(query).await,
+        }
+    }
+
+    async fn search_page(
+        &self,
+        query: &str,
+        page: u32,
+        sort: CatalogSort,
+    ) -> Result<CatalogPage, CoreError> {
+        match self {
+            Self::Mock(transport) => transport.search_page(query, page, sort).await,
+            Self::Http(transport) => transport.search_page(query, page, sort).await,
+            Self::Jm(transport) => transport.search_page(query, page, sort).await,
         }
     }
 
@@ -98,9 +111,14 @@ pub fn setup(app: &mut tauri::App) -> Result<(), CoreError> {
 #[tauri::command]
 pub async fn catalog_search(
     query: String,
+    page: Option<u32>,
+    sort: Option<CatalogSort>,
     state: State<'_, PlatformCatalogService>,
 ) -> Result<CatalogPage, CommandError> {
-    state.search(&query).await.map_err(Into::into)
+    state
+        .search_page(&query, page.unwrap_or(1), sort.unwrap_or_default())
+        .await
+        .map_err(Into::into)
 }
 
 #[tauri::command]

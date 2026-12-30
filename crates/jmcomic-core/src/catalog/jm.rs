@@ -14,7 +14,9 @@ use crate::{
     upstream::{self, USER_AGENT as JM_USER_AGENT},
 };
 
-use super::{CatalogDetail, CatalogPage, CatalogSummary, CatalogTransport, ChapterSummary};
+use super::{
+    CatalogDetail, CatalogPage, CatalogSort, CatalogSummary, CatalogTransport, ChapterSummary,
+};
 
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
@@ -247,6 +249,17 @@ impl JmCatalogTransport {
     }
 
     async fn search_at(&self, query: &str, timestamp: &str) -> Result<CatalogPage, CoreError> {
+        self.search_page_at(query, 1, CatalogSort::Latest, timestamp)
+            .await
+    }
+
+    async fn search_page_at(
+        &self,
+        query: &str,
+        page: u32,
+        sort: CatalogSort,
+        timestamp: &str,
+    ) -> Result<CatalogPage, CoreError> {
         if query.is_empty() {
             return Ok(CatalogPage {
                 items: Vec::new(),
@@ -254,12 +267,14 @@ impl JmCatalogTransport {
                 query: String::new(),
             });
         }
+        let page_parameter = page.to_string();
+        let mut parameters = vec![("search_query", query)];
+        if page > 1 {
+            parameters.push(("page", page_parameter.as_str()));
+        }
+        parameters.push(("o", sort.as_str()));
         let data: SearchData = self
-            .get_decoded(
-                self.search_url.clone(),
-                &[("search_query", query), ("o", "mr")],
-                timestamp,
-            )
+            .get_decoded(self.search_url.clone(), &parameters, timestamp)
             .await?;
         let items = data
             .content
@@ -361,6 +376,16 @@ impl CatalogTransport for JmCatalogTransport {
     async fn search(&self, query: &str) -> Result<CatalogPage, CoreError> {
         let timestamp = upstream::current_timestamp()?;
         self.search_at(query, &timestamp).await
+    }
+
+    async fn search_page(
+        &self,
+        query: &str,
+        page: u32,
+        sort: CatalogSort,
+    ) -> Result<CatalogPage, CoreError> {
+        let timestamp = upstream::current_timestamp()?;
+        self.search_page_at(query, page, sort, &timestamp).await
     }
 
     async fn detail(&self, id: &str) -> Result<CatalogDetail, CoreError> {
@@ -625,6 +650,21 @@ mod tests {
             request
                 .to_lowercase()
                 .contains("cookie: avs=fixture-session\r\n")
+        );
+    }
+
+    #[tokio::test]
+    async fn search_page_sends_page_and_sort_parameters() {
+        let server = TestServer::success(SEARCH_RESPONSE);
+        transport(&server)
+            .search_page_at("tauri", 2, CatalogSort::MostViewed, TIMESTAMP)
+            .await
+            .unwrap();
+
+        assert!(
+            server
+                .request()
+                .starts_with("GET /api/search/?search_query=tauri&page=2&o=mv HTTP/1.1\r\n")
         );
     }
 

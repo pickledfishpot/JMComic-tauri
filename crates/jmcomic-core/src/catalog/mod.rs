@@ -6,7 +6,7 @@ mod transport;
 
 pub use http::HttpCatalogTransport;
 pub use jm::JmCatalogTransport;
-pub use model::{CatalogDetail, CatalogPage, CatalogSummary, ChapterSummary};
+pub use model::{CatalogDetail, CatalogPage, CatalogSort, CatalogSummary, ChapterSummary};
 pub use service::CatalogService;
 pub use transport::{CatalogTransport, MockCatalogTransport};
 
@@ -40,6 +40,18 @@ mod tests {
         let service = CatalogService::new(MockCatalogTransport);
 
         let error = service.search(&"x".repeat(51)).await.unwrap_err();
+
+        assert!(matches!(error, CoreError::InvalidInput(_)));
+    }
+
+    #[tokio::test]
+    async fn page_zero_is_rejected() {
+        let service = CatalogService::new(MockCatalogTransport);
+
+        let error = service
+            .search_page("tauri", 0, CatalogSort::Latest)
+            .await
+            .unwrap_err();
 
         assert!(matches!(error, CoreError::InvalidInput(_)));
     }
