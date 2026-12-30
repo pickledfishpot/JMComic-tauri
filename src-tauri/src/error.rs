@@ -40,7 +40,7 @@ impl From<CoreError> for CommandError {
                 Self::new("unsupported_schema", "本地数据库版本不受支持")
             }
             CoreError::InvalidData(_) | CoreError::Json(_) => {
-                Self::new("invalid_data", "mock 数据格式无效")
+                Self::new("invalid_data", "数据格式无效")
             }
         }
     }

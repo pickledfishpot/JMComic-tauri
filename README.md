@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面/移动平台布局、mock 登录会话、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC，尚无真实 JM 上游业务。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v7 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
+当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 当前仅覆盖登录，目录、阅读和下载仍使用 mock；真实 JM 登录及 macOS 会话人工验收已通过。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v7 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
 
 ## 环境版本
 
@@ -46,6 +46,16 @@ pnpm format:check
 
 当前不配置 GitHub CI，质量检查在本地执行。所有测试默认不访问真实上游。
 
+## 登录与会话 Transport
+
+默认使用真实 JM HTTP 登录，会话秘密进入系统安全存储，不保存密码。显式使用内存 mock 进行离线开发：
+
+```bash
+JMCOMIC_SESSION_MODE=mock pnpm tauri dev
+```
+
+mock 账号为 `demo / correct-password`。可通过 `JMCOMIC_SESSION_BASE_URL` 注入本地 HTTP fixture；`mock` 模式不能同时配置该地址。协议、安全存储和错误语义见[登录与会话协议](docs/auth-protocol.md)。真实 JM 登录及 macOS 会话人工验收已通过。
+
 ## 可选本地 HTTP 目录 mock
 
 默认使用内存目录 fixture。开发时可通过环境变量切换到本地 HTTP mock：
@@ -78,5 +88,6 @@ JMCOMIC_READER_BASE_URL=http://127.0.0.1:18080/api pnpm tauri dev
 - [目标架构](docs/architecture.md)
 - [产品与平台行为基线](docs/behavior-baseline.md)
 - [四端交付计划](docs/delivery-plan.md)
+- [登录与会话协议](docs/auth-protocol.md)
 - [阅读 HTTP 契约](docs/reader-protocol.md)
 - [框架初始化记录](docs/framework-scaffold.md)

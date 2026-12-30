@@ -1,3 +1,5 @@
+use std::future::Future;
+
 use crate::CoreError;
 
 use super::{AuthenticatedSession, LoginInput, UserProfile};
@@ -7,8 +9,15 @@ pub const MOCK_PASSWORD: &str = "correct-password";
 const MOCK_COOKIE: &str = "mock-session-token";
 
 pub trait SessionTransport: Send + Sync {
-    fn login(&self, input: &LoginInput) -> Result<AuthenticatedSession, CoreError>;
-    fn restore_session(&self, cookie: &str) -> Result<UserProfile, CoreError>;
+    fn login(
+        &self,
+        input: &LoginInput,
+    ) -> impl Future<Output = Result<AuthenticatedSession, CoreError>> + Send;
+
+    fn restore_session(
+        &self,
+        secret: &str,
+    ) -> impl Future<Output = Result<UserProfile, CoreError>> + Send;
 }
 
 #[derive(Debug, Default)]
@@ -25,7 +34,7 @@ impl MockSessionTransport {
 }
 
 impl SessionTransport for MockSessionTransport {
-    fn login(&self, input: &LoginInput) -> Result<AuthenticatedSession, CoreError> {
+    async fn login(&self, input: &LoginInput) -> Result<AuthenticatedSession, CoreError> {
         if self.network_failure {
             return Err(CoreError::Transport("mock network failure".into()));
         }
@@ -34,7 +43,7 @@ impl SessionTransport for MockSessionTransport {
         }
 
         Ok(AuthenticatedSession {
-            cookie: MOCK_COOKIE.to_owned(),
+            secret: MOCK_COOKIE.to_owned(),
             user: UserProfile {
                 id: "mock-user".to_owned(),
                 username: MOCK_USERNAME.to_owned(),
@@ -42,11 +51,11 @@ impl SessionTransport for MockSessionTransport {
         })
     }
 
-    fn restore_session(&self, cookie: &str) -> Result<UserProfile, CoreError> {
+    async fn restore_session(&self, secret: &str) -> Result<UserProfile, CoreError> {
         if self.network_failure {
             return Err(CoreError::Transport("mock network failure".into()));
         }
-        if cookie != MOCK_COOKIE {
+        if secret != MOCK_COOKIE {
             return Err(CoreError::Unauthorized);
         }
 

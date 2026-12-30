@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::CoreError;
 
@@ -8,9 +8,9 @@ pub trait SecureStore: Send + Sync {
     fn delete(&self) -> Result<(), CoreError>;
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct MemorySecureStore {
-    secret: Mutex<Option<String>>,
+    secret: Arc<Mutex<Option<String>>>,
 }
 
 impl SecureStore for MemorySecureStore {

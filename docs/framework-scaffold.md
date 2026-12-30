@@ -2,7 +2,7 @@
 
 ## 1. 范围与结论
 
-使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、mock 应用垂直切片和本地目录 HTTP 契约，不包含真实 JM 协议或上游业务实现。
+使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录协议、mock 应用垂直切片和本地目录/阅读 HTTP 契约。真实 JM 当前仅覆盖登录，目录、阅读和下载仍使用 mock；真实 JM 登录及 macOS 会话人工验收已通过。
 
 当前结论：
 
@@ -61,6 +61,8 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 | Zustand | 5.1.1 |
 | `ts-rs` | 12.0.1 |
 | `reqwest` | 0.13.5 |
+| `aes` / `ecb` | 0.9.4 / 0.2.1 |
+| `base64` / `md-5` | 0.23.1 / 0.11.0 |
 | `rusqlite` | 0.44.0 |
 | `keyring` | 4.2.0 |
 | Vitest | 5.1.2 |
@@ -94,7 +96,7 @@ pnpm quality
 当前结果：
 
 - React：44 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、目录搜索、详情收藏、多章节下载、阅读缩放、HTTP 图片异步重试、离线错误隔离、收藏、阅读预取、缓存清理、阅读进度和 PoC 交互。
-- Rust workspace：114 个测试通过，其中 core 105 个、Tauri 9 个；包含 ts-rs 导出、目录与阅读 HTTP 契约、schema v7 升级、下载队列与暂停恢复、内存/磁盘缓存、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
+- Rust workspace：131 个测试通过，其中 core 119 个、Tauri 12 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、目录与阅读 HTTP 契约、schema v7 升级、下载队列与暂停恢复、内存/磁盘缓存、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -135,12 +137,14 @@ pnpm quality
 
 登录与会话：
 
-- `SessionService` 在 core 中组合 `SessionTransport` 与 `SecureStore`，不依赖 Tauri 或 Keychain 类型。
-- 只有登录成功才写入会话；密码错误和网络失败不写 Cookie，失效会话恢复时清理秘密。
-- macOS 通过稳定版 `keyring` 使用 Keychain，service 为 `com.fish.jmcomic.tauri`，account 为 `jm-session`。
+- `SessionService` 在 core 中组合异步 `SessionTransport` 与 `SecureStore`，不依赖 Tauri 或 Keychain 类型。
+- 默认 `HttpSessionTransport` 使用真实 JM 登录，集中实现请求签名、AES-256-ECB 解密、字符串用户 ID、AVS/Cookie 提取和禁止重定向；权威协议见 `docs/auth-protocol.md`。
+- 只有登录完整成功才写入会话；密码错误和网络失败不写 Cookie，失败登录不覆盖已有有效会话。
+- 安全存储保存带版本、绑定域名、Cookie 和用户信息的 JSON 载荷；恢复只读取本地载荷，损坏或跨域秘密按失效清理，密码不持久化。
+- macOS 通过稳定版 `keyring` 使用 Keychain，service 为 `com.fish.jmcomic.tauri`，account 为 `jm-session`；Windows 和移动端安全存储验证暂缓。
 - 前端只接收 `SessionView`，不读取 Cookie 或密码；`AuthGate` 保护现有应用路由。
-- mock 账号为 `demo` / `correct-password`，仅用于离线验收。
-- 登录、退出和 core 恢复测试已通过；Keychain 写入、重启恢复和删除也已通过 macOS 人工验收。
+- 设置 `JMCOMIC_SESSION_MODE=mock` 使用内存 mock，账号为 `demo` / `correct-password`；`JMCOMIC_SESSION_BASE_URL` 可注入本地 HTTP fixture，mock 模式与该地址互斥。
+- 登录、退出、恢复隔离、签名、解密、Cookie、错误、超时和响应上限自动化测试已通过；真实 JM 登录及 macOS 会话人工验收已通过。Windows 和真实移动端认证与安全存储仍未验收。
 
 目录与搜索：
 

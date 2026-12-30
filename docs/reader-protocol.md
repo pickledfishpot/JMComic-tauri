@@ -2,7 +2,7 @@
 
 ## 1. 范围
 
-本文档是当前本地 HTTP 阅读 mock 的权威契约，不是真实 JM 上游协议说明。实现包括 `HttpReaderTransport`、阅读器、图片缓存和正式章节下载；认证、AES 解密、真实图片格式、反分割和真实 JM 上游尚未接入。
+本文档是当前本地 HTTP 阅读 mock 的权威契约，不是真实 JM 上游协议说明。实现包括 `HttpReaderTransport`、阅读器、图片缓存和正式章节下载；登录协议已独立接入，但阅读认证协作、真实图片格式、反分割和真实 JM 阅读上游尚未接入。
 
 所有漫画、章节、页面和图片 ID 都是字符串。应用默认使用内存 `MockReaderTransport`，设置 `JMCOMIC_READER_BASE_URL` 后，阅读与下载统一切换为 `HttpReaderTransport`。应用不会启动独立业务服务，开发 mock server 仅用于人工验收。
 

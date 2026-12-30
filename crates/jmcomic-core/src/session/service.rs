@@ -12,12 +12,12 @@ impl<T: SessionTransport, S: SecureStore> SessionService<T, S> {
         Self { transport, store }
     }
 
-    pub fn restore(&self) -> Result<SessionView, CoreError> {
-        let Some(cookie) = self.store.load()? else {
+    pub async fn restore(&self) -> Result<SessionView, CoreError> {
+        let Some(secret) = self.store.load()? else {
             return Ok(SessionView::anonymous());
         };
 
-        match self.transport.restore_session(&cookie) {
+        match self.transport.restore_session(&secret).await {
             Ok(user) => Ok(SessionView::authenticated(user)),
             Err(CoreError::Unauthorized) => {
                 self.store.delete()?;
@@ -27,7 +27,7 @@ impl<T: SessionTransport, S: SecureStore> SessionService<T, S> {
         }
     }
 
-    pub fn login(&self, input: LoginInput) -> Result<SessionView, CoreError> {
+    pub async fn login(&self, input: LoginInput) -> Result<SessionView, CoreError> {
         if input.username.trim().is_empty() {
             return Err(CoreError::InvalidInput("请输入用户名".into()));
         }
@@ -35,8 +35,8 @@ impl<T: SessionTransport, S: SecureStore> SessionService<T, S> {
             return Err(CoreError::InvalidInput("请输入密码".into()));
         }
 
-        let session = self.transport.login(&input)?;
-        self.store.save(&session.cookie)?;
+        let session = self.transport.login(&input).await?;
+        self.store.save(&session.secret)?;
         Ok(SessionView::authenticated(session.user))
     }
 

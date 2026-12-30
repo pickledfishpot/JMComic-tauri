@@ -44,7 +44,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let data_dir = app.path().app_data_dir()?;
     let state = AppState::new(data_dir.join("poc.sqlite"), data_dir.join("downloads"))?;
     app.manage(state);
-    crate::session::setup(app);
+    crate::session::setup(app)?;
     crate::catalog::setup(app)?;
     crate::reader::setup(app)?;
     crate::downloads::setup(app)?;

@@ -41,8 +41,18 @@ pub struct LoginInput {
     pub password: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct AuthenticatedSession {
-    pub cookie: String,
+    pub secret: String,
     pub user: UserProfile,
+}
+
+impl std::fmt::Debug for AuthenticatedSession {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AuthenticatedSession")
+            .field("secret", &"[REDACTED]")
+            .field("user", &self.user)
+            .finish()
+    }
 }

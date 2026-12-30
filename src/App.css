@@ -1005,8 +1005,7 @@ a.catalog-card:focus-visible,
   font-size: 30px;
 }
 
-.login-description,
-.mock-hint {
+.login-description {
   color: #a6acb9;
 }
 
@@ -1042,12 +1041,6 @@ a.catalog-card:focus-visible,
 
 .login-form button {
   margin-top: 4px;
-}
-
-.mock-hint {
-  margin: 20px 0 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
 }
 
 .auth-loading {

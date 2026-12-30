@@ -9,6 +9,7 @@ pub mod reader;
 pub mod session;
 mod storage;
 mod transport;
+mod upstream;
 
 pub use core::PocCore;
 pub use model::{

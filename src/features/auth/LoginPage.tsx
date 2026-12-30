@@ -28,10 +28,10 @@ export function LoginPage() {
   return (
     <main className="login-page">
       <section className="login-card" aria-labelledby="login-title">
-        <p className="eyebrow">Mock session</p>
+        <p className="eyebrow">Secure session</p>
         <h1 id="login-title">登录 JMComic</h1>
         <p className="login-description">
-          当前使用离线账号验证登录与会话恢复链路。
+          使用 JM 账号登录，会话仅保存在系统安全存储中。
         </p>
 
         <form onSubmit={handleSubmit} className="login-form">
@@ -65,8 +65,6 @@ export function LoginPage() {
             {loginMutation.isPending ? "登录中…" : "登录"}
           </button>
         </form>
-
-        <p className="mock-hint">mock 账号：demo / correct-password</p>
       </section>
     </main>
   );
