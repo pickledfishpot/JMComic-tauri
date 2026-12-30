@@ -111,8 +111,8 @@ React 按钮
 ### 当前进展
 
 - 目录模块已建立异步 `CatalogTransport`，真实 `JmCatalogTransport`、内存 fixture 与 `HttpCatalogTransport` 均可通过同一 `CatalogService` 查询；默认使用真实 JM。
-- `CatalogDetail` 与 `ChapterSummary` 已映射真实 `/album/` 字段，支持数字/字符串 ID 归一化、作者单值/数组、源顺序章节、单话回退、缺失作品和必要字段校验；真实目录搜索 macOS 人工验收已通过，漫画详情人眼验收尚未执行，真实封面和分页尚未接入。
-- `ReaderService` 与 `ReaderTransport` 已建立真实 `JmReaderTransport`、内存 mock 和自定义 HTTP fixture。真实 `/chapter/`、`chapter_view_template`、`/album/` 与图片 CDN 已接入，使用独立 `catalogId` 还原漫画元数据和前后章，页文件按数字稳定排序，静态图片按章节区间和 MD5 反分割，GIF/APNG/动画 WebP 原样返回。真实下载与图片人眼 review 尚未执行，真实封面尚未接入。
+- `CatalogDetail` 与 `ChapterSummary` 已映射真实 `/album/` 字段，支持数字/字符串 ID 归一化、作者单值/数组、源顺序章节、单话回退、缺失作品和必要字段校验；真实目录搜索 macOS 人工验收已通过，漫画详情与真实封面人眼验收尚未执行，真实封面已接入，分页尚未接入。
+- `ReaderService` 与 `ReaderTransport` 已建立真实 `JmReaderTransport`、内存 mock 和自定义 HTTP fixture。真实 `/chapter/`、`chapter_view_template`、`/album/` 与图片 CDN 已接入，使用独立 `catalogId` 还原漫画元数据和前后章，页文件按数字稳定排序，静态图片按章节区间和 MD5 反分割，GIF/APNG/动画 WebP 原样返回。真实下载与图片人眼 review 尚未执行，真实封面已接入。
 - 预取计划覆盖当前页、前向 8 页、后向 2 页和页码边界，`ReaderImageCache` 提供 32 张/32 MiB 的 LRU 内存缓存，`ReaderDiskCache` 提供 256 MiB 持久化 LRU、真实 MIME、校验与损坏恢复。Tauri 已限制最多 2 个实际预取请求、隔离过期代次并实现“内存 → 磁盘 → Transport”读取；HTTP/JM 图片未命中由可见组件异步加载后重试，旧 `HttpReaderTransport` fixture 契约保持不变。
 - 本地 HTTP fixture 与真实目录契约均覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；真实目录还覆盖 AES 解密、Cookie 域绑定、源顺序章节和单话回退，测试 server 只在测试进程中运行。
 - Tauri 默认使用真实 `JmCatalogTransport`；`JMCOMIC_CATALOG_BASE_URL` 保留本地 HTTP fixture，`JMCOMIC_CATALOG_MODE=mock` 显式选择内存 fixture。目录请求动态只读会话秘密且仅向绑定域名注入 Cookie，多域轮换和业务 401 全局失效处理尚未接入。
@@ -162,7 +162,7 @@ React 按钮
 - 已建立登录页、认证路由守卫、登录成功/失败、退出和会话恢复流程；macOS 使用 Keychain，Windows 和移动端验证暂缓。
 - 当前会话默认使用真实 `HttpSessionTransport`，可显式切换内存 mock；真实登录协议、版本化安全存储、失败不覆盖会话和恢复隔离具有自动化覆盖，真实 JM 登录及 macOS 会话人工验收已通过。Windows 和真实移动端认证与安全存储仍未验收。
 - 目录搜索页已通过独立 `CatalogService` 接入真实目录查询，支持标题、作者、标签、初始搜索引导、空结果和错误状态；可显式配置内存或本地 HTTP mock。真实目录搜索 macOS 人工验收已通过。
-- `/library/:id` 已接入真实详情、简介和源顺序章节，支持单话回退、缺失作品与错误重试；真实封面暂显示占位，漫画详情人眼验收尚未执行。
+- `/library/:id` 已接入真实详情、简介、真实封面和源顺序章节，支持单话回退、缺失作品与错误重试；真实封面异步加载、404 回退和缓存重试具有自动化覆盖，漫画详情与真实封面人眼验收尚未执行。
 - `/reader/:chapterId` 与 `/offline/:chapterId` 已接入竖向多页图片、页码、空图片、错误重试和前后章导航；懒加载、预取、缓存、进度恢复的自动化与 macOS 人工验收已通过。在线/离线共用 50%–200% 缩放、适应宽度、快捷键和本地偏好，自动化测试与 macOS 桌面人工验收已通过；强制移动布局预览和后续缩放体验优化暂缓。
 - 本地 HTTP ReaderTransport 与脱敏 fixture 已覆盖章节、二进制图片和错误契约，阅读器与下载共用 `JMCOMIC_READER_BASE_URL`；HTTP 可见图片重试具有组件测试，本地 HTTP 阅读、下载和离线阅读的 macOS 人工验收均已通过。
 - 设置页可展示在线阅读缓存占用并清理内存、磁盘索引和文件；清理代次防止旧预取写回，下载、收藏、进度和离线数据隔离具有自动化覆盖，缓存重启复用、清理、重建和离线隔离已通过 macOS 人工验收。

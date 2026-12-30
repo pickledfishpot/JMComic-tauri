@@ -511,14 +511,15 @@ button:disabled {
 }
 
 .catalog-card > img,
-.catalog-card > .catalog-cover-placeholder {
+.catalog-card > .catalog-cover-fallback {
   width: 100%;
   height: 190px;
   object-fit: cover;
   background: #191c24;
 }
 
-.catalog-card > div:not(.catalog-cover-placeholder) {
+.catalog-card
+  > div:not(.catalog-cover-placeholder):not(.catalog-cover-fallback) {
   padding: 16px;
 }
 
@@ -598,8 +599,29 @@ a.catalog-card:focus-visible,
   text-align: center;
 }
 
+.catalog-cover-fallback {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  background: #191c24;
+}
+
+.catalog-cover-fallback .catalog-cover-placeholder {
+  padding: 12px;
+}
+
+.catalog-cover-fallback button {
+  font-size: 12px;
+}
+
+.catalog-cover-status {
+  color: #a6acb9;
+  font-size: 12px;
+}
+
 .catalog-detail > img,
-.catalog-detail > .catalog-cover-placeholder {
+.catalog-detail > .catalog-cover-fallback {
   width: 100%;
   height: 280px;
   border-radius: 16px;
@@ -1091,7 +1113,7 @@ a.catalog-card:focus-visible,
   }
 
   .catalog-detail > img,
-  .catalog-detail > .catalog-cover-placeholder {
+  .catalog-detail > .catalog-cover-fallback {
     height: 200px;
   }
 }

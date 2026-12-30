@@ -4,7 +4,7 @@
 
 本文是真实 JM 目录搜索与漫画详情的权威契约。实现位于 `crates/jmcomic-core/src/catalog/jm.rs`，请求签名、时间戳和 AES 解密规则统一复用[登录与会话协议](auth-protocol.md)中的 `upstream` 模块。
 
-当前默认使用真实 `JmCatalogTransport`，支持关键词搜索、漫画详情、真实章节 ID 和单话回退。真实目录搜索的 macOS 人工验收已通过，漫画详情人眼验收尚未执行。封面、分页、多域轮换和业务 401 全局失效处理仍属于后续工作；在线阅读与正式下载已通过独立 `catalogId` 上下文接入。
+当前默认使用真实 `JmCatalogTransport`，支持关键词搜索、漫画详情、真实章节 ID、真实封面和单话回退。真实目录搜索的 macOS 人工验收已通过，漫画详情与真实封面人眼验收尚未执行。分页、多域轮换和业务 401 全局失效处理仍属于后续工作；在线阅读与正式下载已通过独立 `catalogId` 上下文接入。
 
 ## 2. 搜索
 
@@ -70,9 +70,18 @@ Cookie: AVS=<会话秘密>; ...
 
 请求使用独立 reqwest client，禁止自动重定向，URL 不得内嵌用户名或密码。Cookie、完整响应和请求签名不得写入日志或返回 React。
 
-## 5. 封面边界
+## 5. 封面协议与缓存
 
-真实目录当前把 `coverId` 设为空字符串，React 统一显示“封面待接入”占位。内存 mock 封面仍通过 `jmimg://localhost/mock-cover` 工作。真实封面不得误送入只认识 mock 资源的图片协议；后续应使用受控图片 Transport、Content-Type/大小校验和独立缓存实现，不能通过开放 WebView 任意 HTTPS 图片来源绕过协议边界。
+真实目录把 `coverId` 映射为 `jm-cover-<漫画 ID>`，搜索、详情和本地收藏共用该字符串。`CatalogTransport::cover` 按顺序请求：
+
+```text
+GET <图片基础地址>/media/albums/<漫画 ID>_3x4.jpg
+GET <图片基础地址>/media/albums/<漫画 ID>.jpg  # 仅首个请求 404 时回退
+```
+
+只有 404 触发第二候选地址，其他非 200 直接返回错误；两个候选均不存在返回 `UnknownResource`。封面 CDN 使用独立 client，不转发会话 Cookie，响应上限为 10 MiB，只接受 JPEG、PNG、WebP、GIF 且 Content-Type 必须与实际格式匹配。
+
+`load_catalog_cover` 通过 `ReaderManager` 复用“内存 → 磁盘 → Transport”缓存和最多两个并发许可，真实 MIME 写入 `reader_image_cache`。React 的 `CatalogCover` 首次 `jmimg` 未命中后调用该 command，成功以本地 `retry` URL 重读缓存，失败显示文字占位和手动重试。内存 mock 仍使用 `jmimg://localhost/mock-cover`；mock/fixture 不支持真实封面时不会回退到真实 CDN。真实封面人眼 review 尚未执行。
 
 ## 6. 装配与脱敏 fixture
 

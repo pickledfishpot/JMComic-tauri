@@ -4,7 +4,7 @@
 
 本文是真实 JM 在线章节、图片和反分割的权威契约。实现位于 `crates/jmcomic-core/src/reader/jm.rs` 与 `crates/jmcomic-core/src/reader/deslice.rs`，签名和 AES 解密复用[登录与会话协议](auth-protocol.md)中的 `upstream` 模块，目录元数据复用[目录搜索与详情协议](catalog-protocol.md)。
 
-默认 `JmReaderTransport` 已接入真实章节、图片 CDN、反分割、缓存、在线阅读和正式章节下载；真实下载与图片人眼 review 尚未执行。真实封面尚未接入。下载清单与离线格式见[真实下载与离线阅读](download-offline.md)。
+默认 `JmReaderTransport` 已接入真实章节、图片 CDN、反分割、缓存、在线阅读和正式章节下载；真实下载与图片人眼 review 尚未执行。真实封面已接入并复用阅读缓存。下载清单与离线格式见[真实下载与离线阅读](download-offline.md)。
 
 ## 2. 漫画上下文与章节元数据
 

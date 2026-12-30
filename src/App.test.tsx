@@ -12,7 +12,11 @@ import {
   READER_ZOOM_STORAGE_KEY,
   useReaderZoom,
 } from "./features/reader/useReaderZoom";
-import { getCatalogDetail, searchCatalog } from "./platform/catalog";
+import {
+  getCatalogDetail,
+  loadCatalogCover,
+  searchCatalog,
+} from "./platform/catalog";
 import {
   cancelChapterDownload,
   deleteChapterDownload,
@@ -88,6 +92,7 @@ vi.mock("./platform/poc", () => ({
 vi.mock("./platform/catalog", () => ({
   searchCatalog: vi.fn(),
   getCatalogDetail: vi.fn(),
+  loadCatalogCover: vi.fn(),
   catalogKeys: {
     search: (query: string) => ["catalog", "search", query],
     detail: (id: string) => ["catalog", "detail", id],
@@ -144,6 +149,7 @@ const mockedLogin = vi.mocked(login);
 const mockedLogout = vi.mocked(logout);
 const mockedSearchCatalog = vi.mocked(searchCatalog);
 const mockedGetCatalogDetail = vi.mocked(getCatalogDetail);
+const mockedLoadCatalogCover = vi.mocked(loadCatalogCover);
 const mockedGetReaderChapter = vi.mocked(getReaderChapter);
 const mockedGetReaderPrefetchPlan = vi.mocked(getReaderPrefetchPlan);
 const mockedPrefetchReaderImage = vi.mocked(prefetchReaderImage);
@@ -272,6 +278,7 @@ describe("desktop application", () => {
     mockedGetSession.mockResolvedValue(authenticatedSession);
     mockedSearchCatalog.mockResolvedValue({ items: [], total: 0, query: "" });
     mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
+    mockedLoadCatalogCover.mockResolvedValue(true);
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
     mockedGetReaderPrefetchPlan.mockImplementation(
       (chapterId, _catalogId, _currentPage, generation) =>
@@ -695,10 +702,47 @@ describe("desktop application", () => {
 
     expect(
       await screen.findByRole("img", {
-        name: "Tauri Field Guide 封面待接入",
+        name: "Tauri Field Guide 封面暂不可用",
       }),
     ).toBeInTheDocument();
     expect(mockedMockImageUrl).not.toHaveBeenCalled();
+  });
+
+  it("loads a real cover after the first protocol miss", async () => {
+    mockedSearchCatalog.mockImplementation(async (query) => ({
+      items: query
+        ? [
+            {
+              id: "100002",
+              title: "Tauri Field Guide",
+              author: "WebView Team",
+              coverId: "jm-cover-100002",
+              tags: ["tauri"],
+            },
+          ]
+        : [],
+      total: query ? 1 : 0,
+      query,
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByLabelText("搜索漫画"), "tauri");
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+    const image = await screen.findByRole("img", {
+      name: "Tauri Field Guide 封面",
+    });
+    fireEvent.error(image);
+
+    await waitFor(() =>
+      expect(mockedLoadCatalogCover).toHaveBeenCalledWith("jm-cover-100002"),
+    );
+    await waitFor(() =>
+      expect(image).toHaveAttribute(
+        "src",
+        "jmimg://localhost/jm-cover-100002?retry=1",
+      ),
+    );
   });
 
   it("opens catalog details and returns to search", async () => {

@@ -62,7 +62,11 @@ export function LibraryPage() {
               to={`/library/${encodeURIComponent(item.id)}`}
               aria-label={`查看 ${item.title} 详情`}
             >
-              <CatalogCover coverId={item.coverId} title={item.title} />
+              <CatalogCover
+                key={item.coverId}
+                coverId={item.coverId}
+                title={item.title}
+              />
               <div>
                 <h2>{item.title}</h2>
                 <p>{item.author}</p>

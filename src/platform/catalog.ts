@@ -15,6 +15,10 @@ export function getCatalogDetail(id: string): Promise<CatalogDetail> {
   return invoke<CatalogDetail>("catalog_detail", { id });
 }
 
+export function loadCatalogCover(imageId: string): Promise<boolean> {
+  return invoke<boolean>("load_catalog_cover", { imageId });
+}
+
 export type { CatalogDetail } from "./generated/CatalogDetail";
 export type { CatalogPage } from "./generated/CatalogPage";
 export type { CatalogSummary } from "./generated/CatalogSummary";

@@ -68,7 +68,11 @@ export function FavoritesPage() {
         <div className="catalog-grid">
           {page.items.map((item) => (
             <article key={item.catalogId} className="catalog-card">
-              <CatalogCover coverId={item.coverId} title={item.catalogTitle} />
+              <CatalogCover
+                key={item.coverId}
+                coverId={item.coverId}
+                title={item.catalogTitle}
+              />
               <div>
                 <h2>{item.catalogTitle}</h2>
                 <p>{item.author}</p>

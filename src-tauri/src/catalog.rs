@@ -1,7 +1,7 @@
 use std::{env, sync::Arc, time::Duration};
 
 use jmcomic_core::{
-    CoreError,
+    CoreError, ImagePayload,
     catalog::{
         CatalogDetail, CatalogPage, CatalogService, CatalogTransport, HttpCatalogTransport,
         JmCatalogTransport, MockCatalogTransport,
@@ -9,7 +9,7 @@ use jmcomic_core::{
 };
 use tauri::{Manager, State};
 
-use crate::{error::CommandError, session::PlatformSecureStore};
+use crate::{error::CommandError, reader::ReaderManager, session::PlatformSecureStore};
 
 const CATALOG_MODE_ENV: &str = "JMCOMIC_CATALOG_MODE";
 const CATALOG_BASE_URL_ENV: &str = "JMCOMIC_CATALOG_BASE_URL";
@@ -35,6 +35,14 @@ impl CatalogTransport for PlatformCatalogTransport {
             Self::Mock(transport) => transport.detail(id).await,
             Self::Http(transport) => transport.detail(id).await,
             Self::Jm(transport) => transport.detail(id).await,
+        }
+    }
+
+    async fn cover(&self, id: &str) -> Result<ImagePayload, CoreError> {
+        match self {
+            Self::Mock(transport) => transport.cover(id).await,
+            Self::Http(transport) => transport.cover(id).await,
+            Self::Jm(transport) => transport.cover(id).await,
         }
     }
 }
@@ -101,6 +109,18 @@ pub async fn catalog_detail(
     state: State<'_, PlatformCatalogService>,
 ) -> Result<CatalogDetail, CommandError> {
     state.detail(&id).await.map_err(Into::into)
+}
+
+#[tauri::command]
+pub async fn load_catalog_cover(
+    image_id: String,
+    catalog: State<'_, PlatformCatalogService>,
+    reader: State<'_, ReaderManager>,
+) -> Result<bool, CommandError> {
+    reader
+        .load_cover(&image_id, &catalog)
+        .await
+        .map_err(Into::into)
 }
 
 #[cfg(test)]

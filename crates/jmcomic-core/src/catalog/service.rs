@@ -1,4 +1,4 @@
-use crate::CoreError;
+use crate::{CoreError, ImagePayload};
 
 use super::{CatalogDetail, CatalogPage, CatalogTransport};
 
@@ -27,5 +27,13 @@ impl<T: CatalogTransport> CatalogService<T> {
             return Err(CoreError::InvalidInput("漫画 ID 不能为空".into()));
         }
         self.transport.detail(id).await
+    }
+
+    pub async fn cover(&self, id: &str) -> Result<ImagePayload, CoreError> {
+        let id = id.trim();
+        if id.is_empty() {
+            return Err(CoreError::InvalidInput("封面 ID 不能为空".into()));
+        }
+        self.transport.cover(id).await
     }
 }

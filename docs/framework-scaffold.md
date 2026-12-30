@@ -2,7 +2,7 @@
 
 ## 1. 范围与结论
 
-使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录、目录、在线阅读、章节下载与离线阅读协议，以及本地 HTTP fixture 契约。真实 JM 已覆盖登录、目录搜索、漫画详情、在线阅读、章节下载和离线阅读；真实封面尚未接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。
+使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录、目录、在线阅读、章节下载与离线阅读协议，以及本地 HTTP fixture 契约。真实 JM 已覆盖登录、目录搜索、漫画详情、在线阅读、章节下载和离线阅读；真实封面已接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。
 
 当前结论：
 
@@ -96,8 +96,8 @@ pnpm quality
 
 当前结果：
 
-- React：46 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、真实目录初始引导与封面占位、详情收藏、多章节下载、阅读缩放、HTTP 图片异步重试、离线错误隔离、收藏、阅读预取、缓存清理、阅读进度和 PoC 交互。
-- Rust workspace：165 个测试通过，其中 core 145 个、Tauri 20 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、真实目录/阅读签名与解密、真实图片 CDN 与反分割、GIF/APNG/动画 WebP 旁路、真实 MIME 缓存与下载、真实 PNG 下载到离线全链路、目录与阅读 HTTP fixture 契约、schema v9 升级、下载队列与暂停恢复、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
+- React：47 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、真实目录初始引导、真实封面异步加载与占位、详情收藏、多章节下载、阅读缩放、HTTP 图片异步重试、离线错误隔离、收藏、阅读预取、缓存清理、阅读进度和 PoC 交互。
+- Rust workspace：168 个测试通过，其中 core 148 个、Tauri 20 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、真实目录/阅读签名与解密、真实封面 CDN 与 404 回退、真实图片 CDN 与反分割、GIF/APNG/动画 WebP 旁路、真实 MIME 缓存与下载、真实 PNG 下载到离线全链路、目录与阅读 HTTP fixture 契约、schema v9 升级、下载队列与暂停恢复、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -154,7 +154,7 @@ pnpm quality
 - 真实空白查询不访问上游；搜索兼容字符串/数字总数、作者单值/数组和数字/字符串 ID，详情保留源章节顺序，空 `series` 回退作品自身单章，缺失作品不生成伪 ID。
 - `JMCOMIC_CATALOG_MODE=mock` 显式选择内存 fixture；`JMCOMIC_CATALOG_BASE_URL` 保留原有 `HttpCatalogTransport` 的 `<基础地址>/search` 与 `<基础地址>/detail` fixture 契约，完整离线开发需同时设置 `JMCOMIC_SESSION_MODE=mock`。
 - 真实目录和 HTTP fixture 均使用一次性 loopback server 测试签名、参数编码、Cookie、字符串 ID、非 200、无效 JSON、响应上限和超时，不访问真实 JM。权威真实协议见 `docs/catalog-protocol.md`。
-- 目录搜索页使用 TanStack Query 调用 `catalog_search`，真实空查询显示搜索引导；详情页调用 `catalog_detail`，真实封面以空 ID 显示“封面待接入”，不调用 mock 图片协议。真实封面尚未接入，真实目录搜索 macOS 人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。
+- 目录搜索页使用 TanStack Query 调用 `catalog_search`，真实空查询显示搜索引导；详情页调用 `catalog_detail`，真实封面使用 `jm-cover-<漫画 ID>` 和 `load_catalog_cover` 异步加载，失败显示占位与手动重试。真实目录搜索 macOS 人工验收已通过，漫画详情、真实封面、真实下载与图片人眼验收尚未执行。
 - 本地 fixture server 只用于开发测试，应用不启动独立业务服务。
 
 最小阅读器：

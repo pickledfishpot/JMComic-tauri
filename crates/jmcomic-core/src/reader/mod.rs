@@ -8,6 +8,7 @@ mod service;
 mod transport;
 
 pub use cache::ReaderImageCache;
+pub(crate) use deslice::normalize_image_payload;
 pub use disk_cache::ReaderDiskCache;
 pub use http::HttpReaderTransport;
 pub use jm::JmReaderTransport;

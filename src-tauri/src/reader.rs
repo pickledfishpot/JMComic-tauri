@@ -19,6 +19,7 @@ use tauri::{AppHandle, Manager, State};
 use tokio::sync::Semaphore;
 
 use crate::{
+    catalog::PlatformCatalogService,
     error::CommandError,
     transport::{PlatformReaderTransport, reader_transport},
 };
@@ -185,6 +186,39 @@ impl ReaderManager {
             return Ok(false);
         }
         let image = self.service.image(image_id).await?;
+        drop(permit);
+        self.disk_insert(image_id, &image, cache_epoch).await?;
+        if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+            self.cache.insert(image_id, image);
+        }
+        Ok(self.cache_epoch.load(Ordering::SeqCst) == cache_epoch)
+    }
+
+    pub(crate) async fn load_cover(
+        &self,
+        image_id: &str,
+        catalog: &PlatformCatalogService,
+    ) -> Result<bool, CoreError> {
+        if self.cache.contains(image_id) {
+            return Ok(true);
+        }
+        let cache_epoch = self.cache_epoch.load(Ordering::SeqCst);
+        if let Some(image) = self.disk_get(image_id, cache_epoch).await? {
+            if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {
+                self.cache.insert(image_id, image);
+            }
+            return Ok(true);
+        }
+
+        let permit = self
+            .prefetch_slots
+            .acquire()
+            .await
+            .map_err(|_| CoreError::InvalidData("封面加载并发槽已关闭".into()))?;
+        if self.cache_epoch.load(Ordering::SeqCst) != cache_epoch {
+            return Ok(false);
+        }
+        let image = catalog.cover(image_id).await?;
         drop(permit);
         self.disk_insert(image_id, &image, cache_epoch).await?;
         if self.cache_epoch.load(Ordering::SeqCst) == cache_epoch {

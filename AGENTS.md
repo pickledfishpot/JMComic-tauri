@@ -1,6 +1,6 @@
 # AGENTS.md
 
-JMComic-tauri：独立的 Windows、macOS、Android、iOS 客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。当前包含框架、工程质量、桌面基础能力和纯 mock 桌面 PoC，尚无真实 JM 业务实现。文档索引见 `docs/README.md`。
+JMComic-tauri：独立的 Windows、macOS、Android、iOS 客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。当前包含框架、工程质量、桌面基础能力、真实 JM 登录、目录、在线阅读、章节下载和离线阅读；真实封面已接入。文档索引见 `docs/README.md`。
 
 ## 常用命令
 

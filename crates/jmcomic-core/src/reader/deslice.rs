@@ -10,7 +10,7 @@ const MAX_IMAGE_HEIGHT: u32 = 50_000;
 const MAX_DECODE_ALLOC: u64 = 256 * 1024 * 1024;
 
 pub(crate) fn deslice_image(
-    mut payload: ImagePayload,
+    payload: ImagePayload,
     chapter_id: &str,
     scramble_id: u32,
     picture_name: &str,
@@ -23,9 +23,7 @@ pub(crate) fn deslice_image(
     {
         return Err(CoreError::InvalidId("JM 图片文件名不合法".into()));
     }
-    let format = detect_format(&payload.bytes)?;
-    ensure_content_type(format, &payload.content_type)?;
-    payload.content_type = canonical_content_type(format).into();
+    let (payload, format) = normalize_image_payload(payload)?;
     if is_animated_image(format, &payload.bytes) {
         return Ok(payload);
     }
@@ -157,6 +155,15 @@ fn ensure_content_type(format: ImageFormat, content_type: &str) -> Result<(), Co
             "JM 图片 Content-Type 与实际格式不匹配".into(),
         ))
     }
+}
+
+pub(crate) fn normalize_image_payload(
+    mut payload: ImagePayload,
+) -> Result<(ImagePayload, ImageFormat), CoreError> {
+    let format = detect_format(&payload.bytes)?;
+    ensure_content_type(format, &payload.content_type)?;
+    payload.content_type = canonical_content_type(format).into();
+    Ok((payload, format))
 }
 
 fn canonical_content_type(format: ImageFormat) -> &'static str {

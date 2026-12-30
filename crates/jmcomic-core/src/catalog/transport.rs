@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use crate::CoreError;
+use crate::{CoreError, ImagePayload};
 
 use super::{CatalogDetail, CatalogPage, CatalogSummary, ChapterSummary};
 
@@ -8,6 +8,10 @@ pub trait CatalogTransport: Send + Sync {
     fn search(&self, query: &str) -> impl Future<Output = Result<CatalogPage, CoreError>> + Send;
 
     fn detail(&self, id: &str) -> impl Future<Output = Result<CatalogDetail, CoreError>> + Send;
+
+    fn cover(&self, id: &str) -> impl Future<Output = Result<ImagePayload, CoreError>> + Send {
+        async move { Err(CoreError::UnknownResource(format!("catalog cover {id}"))) }
+    }
 }
 
 #[derive(Debug, Default)]

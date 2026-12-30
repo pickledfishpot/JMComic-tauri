@@ -65,7 +65,7 @@ Rust core 负责请求构造、签名、Cookie、路由、重试、下载状态�
 
 默认可以使用 Rust HTTP 实现 Windows、macOS 和移动端前台请求；Android Cronet 与 iOS 后台 URLSession 通过适配层接入。统一核心不能以丢失平台必要能力为代价。
 
-当前目录模块以原生 async Future 定义 `CatalogTransport`，统一提供搜索与详情章节查询，Tauri command 直接等待异步请求，不阻塞 IPC 线程。默认 `JmCatalogTransport` 使用真实 JM `/search/` 与 `/album/` 协议，复用 `upstream` 签名和解密，动态只读 `SecureStore` 并仅向绑定域名注入 Cookie；`JMCOMIC_CATALOG_BASE_URL` 保留原有 `HttpCatalogTransport` fixture，`JMCOMIC_CATALOG_MODE=mock` 显式选择内存 mock。真实空白查询不访问上游，真实章节保留源顺序并支持单话回退，封面暂以空 ID 显示占位。权威契约见[目录搜索与详情协议](catalog-protocol.md)。应用不会启动或依赖独立 loopback 业务服务。
+当前目录模块以原生 async Future 定义 `CatalogTransport`，统一提供搜索与详情章节查询，Tauri command 直接等待异步请求，不阻塞 IPC 线程。默认 `JmCatalogTransport` 使用真实 JM `/search/` 与 `/album/` 协议，复用 `upstream` 签名和解密，动态只读 `SecureStore` 并仅向绑定域名注入 Cookie；`JMCOMIC_CATALOG_BASE_URL` 保留原有 `HttpCatalogTransport` fixture，`JMCOMIC_CATALOG_MODE=mock` 显式选择内存 mock。真实空白查询不访问上游，真实章节保留源顺序并支持单话回退，真实封面使用 `jm-cover-<漫画 ID>`、404 回退和 `load_catalog_cover` 异步缓存加载。权威契约见[目录搜索与详情协议](catalog-protocol.md)。应用不会启动或依赖独立 loopback 业务服务。
 
 当前会话模块以原生 async Future 定义 `SessionTransport`，`HttpSessionTransport` 实现真实 JM 登录、token/tokenparam 签名和 AES-256-ECB 响应解密。成功登录把版本化 Cookie、用户信息和绑定域名载荷写入 `SecureStore`，密码和秘密不返回 React；恢复只读取本地载荷，不额外访问上游，退出只删除本地秘密。应用默认使用真实 HTTP，`JMCOMIC_SESSION_MODE=mock` 显式选择内存 mock，`JMCOMIC_SESSION_BASE_URL` 可注入本地 HTTP fixture。真实目录以只读方式共享会话 Cookie，阅读和下载尚未共享；多域轮换、业务 401 全局失效处理和远程配置仍待实现。权威契约见[登录与会话协议](auth-protocol.md)。
 
@@ -163,7 +163,7 @@ React → src-tauri → jmcomic-core
 
 当前 `ReaderImageCache` 默认最多保存 32 张且总字节不超过 32 MiB，按 LRU 淘汰，单张超限不缓存。`ReaderDiskCache` 使用应用缓存目录中的独立 `reader-images` 和 schema v9 的 `reader_image_cache` 索引，默认上限 256 MiB，记录字节数、校验值、访问顺序和真实 `content_type`；旧 SVG 默认 MIME 不变，真实格式使用受控 `.img` 文件。文件经唯一 `.part` 写入和原子重命名提交，重启后按 LRU 复用。读取校验 canonicalize 根目录、文件大小和校验值，损坏、缺文件或路径逃逸会使对应缓存失效并回源。磁盘格式接受非空 mock SVG、JPEG、PNG、WebP 和 GIF。
 
-在线 `reader-*` 与真实 `jm-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP/JM 模式下 `jmimg` 缓存未命中不会回退 mock 或阻塞协议线程，`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，离线图片不调用在线加载。真实封面尚未接入。
+在线 `reader-*` 与真实 `jm-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP/JM 模式下 `jmimg` 缓存未命中不会回退 mock 或阻塞协议线程，`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，离线图片不调用在线加载。真实封面已接入并复用阅读缓存。
 
 当前 `ReadingService` 按章节幂等保存页码、漫画元数据和 Unix 毫秒时间戳，在线与离线共用进度。React 使用 IntersectionObserver 选择最前可见页，250ms 防抖写入，恢复时只定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写；保存失败不打断阅读。最近阅读最多返回 20 条，并重新校验离线文件完整性决定续读路由。
 

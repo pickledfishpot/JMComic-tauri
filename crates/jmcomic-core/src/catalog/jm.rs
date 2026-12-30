@@ -2,13 +2,14 @@ use std::{sync::Arc, time::Duration};
 
 use reqwest::{
     Client, StatusCode, Url,
-    header::{COOKIE, USER_AGENT},
+    header::{ACCEPT, COOKIE, USER_AGENT},
     redirect::Policy,
 };
 use serde::{Deserialize, de::DeserializeOwned};
 
 use crate::{
-    CoreError,
+    CoreError, ImagePayload,
+    reader::normalize_image_payload,
     session::{SecureStore, session_cookie},
     upstream::{self, USER_AGENT as JM_USER_AGENT},
 };
@@ -16,6 +17,8 @@ use crate::{
 use super::{CatalogDetail, CatalogPage, CatalogSummary, CatalogTransport, ChapterSummary};
 
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const MAX_COVER_BYTES: usize = 10 * 1024 * 1024;
+const COVER_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/gif";
 
 #[derive(Deserialize)]
 struct SearchData {
@@ -75,10 +78,10 @@ impl SummaryData {
             return Err(CoreError::InvalidData("JM 目录条目缺少必要字段".into()));
         }
         Ok(CatalogSummary {
-            id,
+            id: id.clone(),
             title: self.name,
             author: self.author.map(AuthorData::into_text).unwrap_or_default(),
-            cover_id: String::new(),
+            cover_id: format!("jm-cover-{id}"),
             tags: self.tags.unwrap_or_default(),
         })
     }
@@ -102,7 +105,9 @@ struct SeriesData {
 
 pub struct JmCatalogTransport {
     client: Client,
+    image_client: Client,
     base_url: Url,
+    image_base_url: Url,
     search_url: Url,
     detail_url: Url,
     session_store: Option<Arc<dyn SecureStore>>,
@@ -110,7 +115,7 @@ pub struct JmCatalogTransport {
 
 impl JmCatalogTransport {
     pub fn new(base_url: &str, timeout: Duration) -> Result<Self, CoreError> {
-        Self::build(base_url, timeout, None)
+        Self::build(base_url, upstream::DEFAULT_IMAGE_BASE_URL, timeout, None)
     }
 
     pub fn with_session_store(
@@ -118,7 +123,20 @@ impl JmCatalogTransport {
         timeout: Duration,
         session_store: Arc<dyn SecureStore>,
     ) -> Result<Self, CoreError> {
-        Self::build(base_url, timeout, Some(session_store))
+        Self::build(
+            base_url,
+            upstream::DEFAULT_IMAGE_BASE_URL,
+            timeout,
+            Some(session_store),
+        )
+    }
+
+    pub fn with_image_base_url(
+        base_url: &str,
+        image_base_url: &str,
+        timeout: Duration,
+    ) -> Result<Self, CoreError> {
+        Self::build(base_url, image_base_url, timeout, None)
     }
 
     pub fn production(
@@ -130,22 +148,12 @@ impl JmCatalogTransport {
 
     fn build(
         base_url: &str,
+        image_base_url: &str,
         timeout: Duration,
         session_store: Option<Arc<dyn SecureStore>>,
     ) -> Result<Self, CoreError> {
-        let base_url = Url::parse(base_url)
-            .map_err(|error| CoreError::InvalidInput(format!("JM 服务地址无效: {error}")))?;
-        if !matches!(base_url.scheme(), "http" | "https")
-            || base_url.host_str().is_none()
-            || !base_url.username().is_empty()
-            || base_url.password().is_some()
-            || base_url.query().is_some()
-            || base_url.fragment().is_some()
-        {
-            return Err(CoreError::InvalidInput(
-                "JM 服务地址必须是无凭据的 HTTP(S) 基础地址".into(),
-            ));
-        }
+        let base_url = parse_base_url(base_url)?;
+        let image_base_url = parse_base_url(image_base_url)?;
 
         let search_url = endpoint_url(&base_url, "search")?;
         let detail_url = endpoint_url(&base_url, "album")?;
@@ -156,9 +164,18 @@ impl JmCatalogTransport {
             .map_err(|error| {
                 CoreError::Transport(format!("无法初始化 JM 目录 HTTP 客户端: {error}"))
             })?;
+        let image_client = Client::builder()
+            .timeout(timeout)
+            .redirect(Policy::none())
+            .build()
+            .map_err(|error| {
+                CoreError::Transport(format!("无法初始化 JM 封面 HTTP 客户端: {error}"))
+            })?;
         Ok(Self {
             client,
+            image_client,
             base_url,
+            image_base_url,
             search_url,
             detail_url,
             session_store,
@@ -305,14 +322,38 @@ impl JmCatalogTransport {
                 .collect::<Result<Vec<_>, CoreError>>()?,
         };
         Ok(CatalogDetail {
-            id: detail_id,
+            id: detail_id.clone(),
             title,
             author: data.author.map(AuthorData::into_text).unwrap_or_default(),
-            cover_id: String::new(),
+            cover_id: format!("jm-cover-{id}"),
             tags: data.tags.unwrap_or_default(),
             description: data.description.unwrap_or_default(),
             chapters,
         })
+    }
+
+    async fn cover_request(
+        &self,
+        catalog_id: &str,
+        large: bool,
+    ) -> Result<reqwest::Response, CoreError> {
+        let filename = if large {
+            format!("{catalog_id}_3x4.jpg")
+        } else {
+            format!("{catalog_id}.jpg")
+        };
+        let mut url = self.image_base_url.clone();
+        url.path_segments_mut()
+            .map_err(|_| CoreError::InvalidInput("JM 封面地址不能作为基础地址".into()))?
+            .pop_if_empty()
+            .extend(["media", "albums", &filename]);
+        self.image_client
+            .get(url)
+            .header(USER_AGENT, JM_USER_AGENT)
+            .header(ACCEPT, COVER_ACCEPT)
+            .send()
+            .await
+            .map_err(cover_request_error)
     }
 }
 
@@ -326,6 +367,65 @@ impl CatalogTransport for JmCatalogTransport {
         let timestamp = upstream::current_timestamp()?;
         self.detail_at(id, &timestamp).await
     }
+
+    async fn cover(&self, id: &str) -> Result<ImagePayload, CoreError> {
+        let catalog_id = parse_cover_id(id)?;
+        let response = self.cover_request(&catalog_id, true).await?;
+        let response = if response.status() == StatusCode::NOT_FOUND {
+            self.cover_request(&catalog_id, false).await?
+        } else {
+            response
+        };
+        if response.status() == StatusCode::NOT_FOUND {
+            return Err(CoreError::UnknownResource(format!("catalog cover {id}")));
+        }
+        if response.status() != StatusCode::OK {
+            return Err(CoreError::Transport(format!(
+                "JM 封面服务返回 HTTP {}",
+                response.status().as_u16()
+            )));
+        }
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .ok_or_else(|| CoreError::InvalidData("JM 封面缺少 Content-Type".into()))?
+            .to_str()
+            .map_err(|_| CoreError::InvalidData("JM 封面 Content-Type 编码无效".into()))?
+            .to_owned();
+        let bytes = cover_response_body(response).await?;
+        normalize_image_payload(ImagePayload {
+            bytes,
+            content_type,
+        })
+        .map(|(payload, _)| payload)
+    }
+}
+
+fn parse_base_url(value: &str) -> Result<Url, CoreError> {
+    let url = Url::parse(value)
+        .map_err(|error| CoreError::InvalidInput(format!("JM 服务地址无效: {error}")))?;
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err(CoreError::InvalidInput(
+            "JM 服务地址必须是无凭据的 HTTP(S) 基础地址".into(),
+        ));
+    }
+    Ok(url)
+}
+
+fn parse_cover_id(id: &str) -> Result<String, CoreError> {
+    let catalog_id = id
+        .strip_prefix("jm-cover-")
+        .ok_or_else(|| CoreError::InvalidId("JM 封面 ID 不合法".into()))?;
+    catalog_id
+        .parse::<u32>()
+        .map_err(|_| CoreError::InvalidId("JM 封面漫画 ID 必须是数字字符串".into()))?;
+    Ok(catalog_id.to_owned())
 }
 
 fn endpoint_url(base_url: &Url, endpoint: &str) -> Result<Url, CoreError> {
@@ -344,6 +444,27 @@ fn request_error(error: reqwest::Error) -> CoreError {
     } else {
         CoreError::Transport(format!("JM 目录请求失败: {error}"))
     }
+}
+
+fn cover_request_error(error: reqwest::Error) -> CoreError {
+    if error.is_timeout() {
+        CoreError::Transport("JM 封面请求超时".into())
+    } else {
+        CoreError::Transport(format!("JM 封面请求失败: {error}"))
+    }
+}
+
+async fn cover_response_body(mut response: reqwest::Response) -> Result<Vec<u8>, CoreError> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(cover_request_error)? {
+        if body.len().saturating_add(chunk.len()) > MAX_COVER_BYTES {
+            return Err(CoreError::InvalidData(
+                "JM 封面响应超过 10 MiB 大小限制".into(),
+            ));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
 }
 
 async fn response_body(mut response: reqwest::Response) -> Result<Vec<u8>, CoreError> {
@@ -388,12 +509,16 @@ mod tests {
 
     impl TestServer {
         fn respond(status: &str, body: &str, delay: Duration) -> Self {
+            Self::respond_bytes(status, body.as_bytes().to_vec(), "application/json", delay)
+        }
+
+        fn respond_bytes(status: &str, body: Vec<u8>, content_type: &str, delay: Duration) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let address = listener.local_addr().unwrap();
             let request = Arc::new(Mutex::new(Vec::new()));
             let request_for_worker = Arc::clone(&request);
             let status = status.to_owned();
-            let body = body.to_owned();
+            let content_type = content_type.to_owned();
             let worker = thread::spawn(move || {
                 let (mut stream, _) = listener.accept().unwrap();
                 stream
@@ -414,11 +539,12 @@ mod tests {
                 *request_for_worker.lock().unwrap() = received;
 
                 thread::sleep(delay);
-                let response = format!(
-                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                let headers = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                     body.len()
                 );
-                let _ = stream.write_all(response.as_bytes());
+                let _ = stream.write_all(headers.as_bytes());
+                let _ = stream.write_all(&body);
             });
             Self {
                 base_url: format!("http://{address}/api"),
@@ -479,7 +605,7 @@ mod tests {
         assert_eq!(page.items[0].id, "100002");
         assert_eq!(page.items[0].title, "Tauri Field Guide");
         assert_eq!(page.items[0].author, "WebView Team, Rust Team");
-        assert!(page.items[0].cover_id.is_empty());
+        assert_eq!(page.items[0].cover_id, "jm-cover-100002");
 
         let request = server.request();
         assert!(
@@ -615,6 +741,129 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(error, CoreError::InvalidData(_)));
+    }
+
+    fn png_bytes() -> Vec<u8> {
+        let image = image::DynamicImage::new_rgb8(1, 1);
+        let mut bytes = Vec::new();
+        image
+            .write_to(
+                &mut std::io::Cursor::new(&mut bytes),
+                image::ImageFormat::Png,
+            )
+            .unwrap();
+        bytes
+    }
+
+    #[tokio::test]
+    async fn cover_returns_real_image_and_rejects_invalid_content_type() {
+        let server = TestServer::respond_bytes("200 OK", png_bytes(), "image/png", Duration::ZERO);
+        let transport = JmCatalogTransport::with_image_base_url(
+            &server.base_url,
+            &server.base_url,
+            Duration::from_secs(1),
+        )
+        .unwrap();
+        let payload = transport.cover("jm-cover-100002").await.unwrap();
+        assert_eq!(payload.content_type, "image/png");
+        assert!(!payload.bytes.is_empty());
+        assert!(
+            server
+                .request()
+                .starts_with("GET /api/media/albums/100002_3x4.jpg HTTP/1.1")
+        );
+
+        let invalid = TestServer::respond_bytes(
+            "200 OK",
+            b"<svg/>".to_vec(),
+            "image/svg+xml",
+            Duration::ZERO,
+        );
+        let transport = JmCatalogTransport::with_image_base_url(
+            &invalid.base_url,
+            &invalid.base_url,
+            Duration::from_secs(1),
+        )
+        .unwrap();
+        assert!(transport.cover("jm-cover-100002").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn cover_falls_back_to_small_image_only_on_404() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let address = listener.local_addr().unwrap();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let requests_for_worker = Arc::clone(&requests);
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stop_for_worker = Arc::clone(&stop);
+        let worker = thread::spawn(move || {
+            for (status, content_type, body) in [
+                ("404 Not Found", "text/plain", Vec::new()),
+                ("200 OK", "image/png", png_bytes()),
+            ] {
+                let (mut stream, _) = loop {
+                    match listener.accept() {
+                        Ok(connection) => break connection,
+                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                            if stop_for_worker.load(std::sync::atomic::Ordering::SeqCst) {
+                                return;
+                            }
+                            thread::sleep(Duration::from_millis(2));
+                        }
+                        Err(_) => return,
+                    }
+                };
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(1)))
+                    .unwrap();
+                let mut received = Vec::new();
+                let mut buffer = [0_u8; 1024];
+                while !received.windows(4).any(|window| window == b"\r\n\r\n") {
+                    let count = stream.read(&mut buffer).unwrap();
+                    if count == 0 {
+                        break;
+                    }
+                    received.extend_from_slice(&buffer[..count]);
+                }
+                requests_for_worker
+                    .lock()
+                    .unwrap()
+                    .push(String::from_utf8(received).unwrap());
+                let headers = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(headers.as_bytes());
+                let _ = stream.write_all(&body);
+            }
+        });
+        let base_url = format!("http://{address}/api");
+        let transport =
+            JmCatalogTransport::with_image_base_url(&base_url, &base_url, Duration::from_secs(1))
+                .unwrap();
+
+        let payload = transport.cover("jm-cover-100002").await.unwrap();
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        worker.join().unwrap();
+
+        assert_eq!(payload.content_type, "image/png");
+        let requests = requests.lock().unwrap();
+        assert!(requests[0].starts_with("GET /api/media/albums/100002_3x4.jpg"));
+        assert!(requests[1].starts_with("GET /api/media/albums/100002.jpg"));
+    }
+
+    #[tokio::test]
+    async fn invalid_cover_id_is_rejected_before_network() {
+        let store = Arc::new(MemorySecureStore::default());
+        let transport = JmCatalogTransport::with_session_store(
+            "http://127.0.0.1:1/api",
+            Duration::from_secs(1),
+            store,
+        )
+        .unwrap();
+        let error = transport.cover("reader-100002").await.unwrap_err();
+        assert!(matches!(error, CoreError::InvalidId(_)));
     }
 
     #[tokio::test]

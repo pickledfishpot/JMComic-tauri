@@ -70,6 +70,7 @@ pub fn run() {
             session::logout,
             catalog::catalog_search,
             catalog::catalog_detail,
+            catalog::load_catalog_cover,
             reader::reader_chapter,
             reader::reader_prefetch_plan,
             reader::prefetch_reader_image,

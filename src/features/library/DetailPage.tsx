@@ -77,7 +77,11 @@ export function DetailPage() {
       {detail ? (
         <>
           <header className="catalog-detail">
-            <CatalogCover coverId={detail.coverId} title={detail.title} />
+            <CatalogCover
+              key={detail.coverId}
+              coverId={detail.coverId}
+              title={detail.title}
+            />
             <div>
               <p className="eyebrow">Catalog detail</p>
               <h1>{detail.title}</h1>

@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 已覆盖登录、目录搜索、漫画详情、在线阅读、章节下载和离线阅读；真实封面尚未接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v9 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
+当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 已覆盖登录、目录搜索、漫画详情、在线阅读、章节下载和离线阅读；真实封面已接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v9 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
 
 ## 环境版本
 
@@ -86,7 +86,7 @@ JMCOMIC_SESSION_MODE=mock JMCOMIC_CATALOG_MODE=mock JMCOMIC_READER_MODE=mock pnp
 JMCOMIC_READER_BASE_URL=http://127.0.0.1:18080/api pnpm tauri dev
 ```
 
-该 fixture 契约为 `GET <基础地址>/chapter?id=<字符串章节 ID>` 和 `GET <基础地址>/image?id=<字符串图片 ID>`，图片仍为非空 mock SVG。真实阅读协议见[真实 JM 阅读与图片协议](docs/jm-reader-protocol.md)，本地 fixture 见[阅读 HTTP 契约](docs/reader-protocol.md)。真实封面尚未接入，真实下载与图片人眼 review 尚未执行。
+该 fixture 契约为 `GET <基础地址>/chapter?id=<字符串章节 ID>` 和 `GET <基础地址>/image?id=<字符串图片 ID>`，图片仍为非空 mock SVG。真实阅读协议见[真实 JM 阅读与图片协议](docs/jm-reader-protocol.md)，本地 fixture 见[阅读 HTTP 契约](docs/reader-protocol.md)。真实封面已接入，真实下载与图片人眼 review 尚未执行。
 
 ## 文档
 
