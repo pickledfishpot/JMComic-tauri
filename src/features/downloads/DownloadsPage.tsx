@@ -178,7 +178,7 @@ export function DownloadsPage() {
       {tasks && !tasks.length ? (
         <section className="empty-state">
           <h2>暂无下载任务</h2>
-          <p>可在目录搜索的漫画详情中下载章节。</p>
+          <p>可在搜索页的漫画详情中下载章节。</p>
         </section>
       ) : null}
     </div>

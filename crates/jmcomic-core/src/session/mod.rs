@@ -5,6 +5,7 @@ mod store;
 mod transport;
 
 pub use http::HttpSessionTransport;
+pub(crate) use http::session_cookie;
 pub use model::{AuthenticatedSession, LoginInput, SessionView, UserProfile};
 pub use service::SessionService;
 pub use store::{MemorySecureStore, SecureStore};

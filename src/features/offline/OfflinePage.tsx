@@ -83,7 +83,7 @@ export function OfflinePage() {
           <p>
             {page.query
               ? "尝试更换漫画、作者或章节标题关键词。"
-              : "请先在目录搜索的漫画详情中完成章节下载。"}
+              : "请先在搜索页的漫画详情中完成章节下载。"}
           </p>
         </section>
       ) : null}

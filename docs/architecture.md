@@ -65,9 +65,9 @@ Rust core 负责请求构造、签名、Cookie、路由、重试、下载状态�
 
 默认可以使用 Rust HTTP 实现 Windows、macOS 和移动端前台请求；Android Cronet 与 iOS 后台 URLSession 通过适配层接入。统一核心不能以丢失平台必要能力为代价。
 
-当前目录模块以原生 async Future 定义 `CatalogTransport`，统一提供搜索与详情章节查询，Tauri command 直接等待异步请求，不阻塞 IPC 线程。`HttpCatalogTransport` 使用 reqwest 与 rustls，开发时可由 `JMCOMIC_CATALOG_BASE_URL` 注入本地 mock 地址；未配置时使用内存 `MockCatalogTransport`。该配置只替换目录端口，不改变 React 查询契约，应用不会启动或依赖独立 loopback 业务服务。
+当前目录模块以原生 async Future 定义 `CatalogTransport`，统一提供搜索与详情章节查询，Tauri command 直接等待异步请求，不阻塞 IPC 线程。默认 `JmCatalogTransport` 使用真实 JM `/search/` 与 `/album/` 协议，复用 `upstream` 签名和解密，动态只读 `SecureStore` 并仅向绑定域名注入 Cookie；`JMCOMIC_CATALOG_BASE_URL` 保留原有 `HttpCatalogTransport` fixture，`JMCOMIC_CATALOG_MODE=mock` 显式选择内存 mock。真实空白查询不访问上游，真实章节保留源顺序并支持单话回退，封面暂以空 ID 显示占位。权威契约见[目录搜索与详情协议](catalog-protocol.md)。应用不会启动或依赖独立 loopback 业务服务。
 
-当前会话模块以原生 async Future 定义 `SessionTransport`，`HttpSessionTransport` 实现真实 JM 登录、token/tokenparam 签名和 AES-256-ECB 响应解密。成功登录把版本化 Cookie、用户信息和绑定域名载荷写入 `SecureStore`，密码和秘密不返回 React；恢复只读取本地载荷，不额外访问上游，退出只删除本地秘密。应用默认使用真实 HTTP，`JMCOMIC_SESSION_MODE=mock` 显式选择内存 mock，`JMCOMIC_SESSION_BASE_URL` 可注入本地 HTTP fixture。目录、阅读和下载尚未共享真实会话 Cookie，多域轮换、业务 401 自愈和远程配置仍待实现。权威契约见[登录与会话协议](auth-protocol.md)。
+当前会话模块以原生 async Future 定义 `SessionTransport`，`HttpSessionTransport` 实现真实 JM 登录、token/tokenparam 签名和 AES-256-ECB 响应解密。成功登录把版本化 Cookie、用户信息和绑定域名载荷写入 `SecureStore`，密码和秘密不返回 React；恢复只读取本地载荷，不额外访问上游，退出只删除本地秘密。应用默认使用真实 HTTP，`JMCOMIC_SESSION_MODE=mock` 显式选择内存 mock，`JMCOMIC_SESSION_BASE_URL` 可注入本地 HTTP fixture。真实目录以只读方式共享会话 Cookie，阅读和下载尚未共享；多域轮换、业务 401 全局失效处理和远程配置仍待实现。权威契约见[登录与会话协议](auth-protocol.md)。
 
 ### 2.5 无独立后端服务
 

@@ -7,8 +7,8 @@ import {
   removeFavorite,
   searchFavorites,
 } from "../../platform/favorites";
-import { mockImageUrl } from "../../platform/poc";
 import { PageHeader } from "../../shared/ui/PageHeader";
+import { CatalogCover } from "../library/CatalogCover";
 
 export function FavoritesPage() {
   const queryClient = useQueryClient();
@@ -68,10 +68,7 @@ export function FavoritesPage() {
         <div className="catalog-grid">
           {page.items.map((item) => (
             <article key={item.catalogId} className="catalog-card">
-              <img
-                src={mockImageUrl(item.coverId)}
-                alt={`${item.catalogTitle} 封面`}
-              />
+              <CatalogCover coverId={item.coverId} title={item.catalogTitle} />
               <div>
                 <h2>{item.catalogTitle}</h2>
                 <p>{item.author}</p>

@@ -4,7 +4,7 @@
 
 本文是当前真实 JM 登录 Transport 的权威契约。实现位于 `crates/jmcomic-core/src/upstream.rs` 和 `crates/jmcomic-core/src/session/http.rs`，Tauri 只负责选择 Transport、调用 core 和提供系统安全存储。
 
-当前只接入真实登录、版本化会话保存、本地恢复和退出。目录、阅读、下载仍使用各自原有 mock Transport，尚未携带该会话访问真实 JM；多域轮换、业务请求 401 自愈和远程配置属于后续工作。真实 JM 登录及 macOS 会话人工验收已通过，自动化契约测试仍使用 loopback fixture，不依赖真实账号。
+当前真实 JM 已接入登录、版本化会话保存、本地恢复、退出、目录搜索和漫画详情；真实目录 Transport 以只读方式共享会话 Cookie。阅读、下载和真实封面仍使用 mock，多域轮换、业务请求 401 全局失效处理和远程配置属于后续工作。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情人眼验收尚未执行；自动化契约测试仍使用 loopback fixture，不依赖真实账号。
 
 ## 2. 登录请求
 

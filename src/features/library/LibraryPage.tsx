@@ -3,8 +3,8 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { catalogKeys, searchCatalog } from "../../platform/catalog";
 import { errorMessage } from "../../platform/errors";
-import { mockImageUrl } from "../../platform/poc";
 import { PageHeader } from "../../shared/ui/PageHeader";
+import { CatalogCover } from "./CatalogCover";
 
 export function LibraryPage() {
   const [input, setInput] = useState("");
@@ -28,12 +28,12 @@ export function LibraryPage() {
     <div className="page-stack">
       <PageHeader
         eyebrow="Library"
-        title="目录搜索"
-        description="通过独立 core 查询目录；当前使用可替换的 mock 目录服务。"
+        title="搜索"
+        description="通过共享 Rust core 查询漫画目录与章节。"
       />
 
       <form className="catalog-search" onSubmit={handleSubmit} role="search">
-        <label htmlFor="catalog-query">搜索目录</label>
+        <label htmlFor="catalog-query">搜索漫画</label>
         <div>
           <input
             id="catalog-query"
@@ -49,7 +49,9 @@ export function LibraryPage() {
 
       {error ? <p role="alert">{errorMessage(error)}</p> : null}
       {isLoading ? <p className="loading">正在读取目录…</p> : null}
-      {page ? <p className="catalog-total">共 {page.total} 项</p> : null}
+      {page && (page.query || page.total > 0) ? (
+        <p className="catalog-total">共 {page.total} 项</p>
+      ) : null}
 
       {page?.items.length ? (
         <div className="catalog-grid">
@@ -60,10 +62,7 @@ export function LibraryPage() {
               to={`/library/${encodeURIComponent(item.id)}`}
               aria-label={`查看 ${item.title} 详情`}
             >
-              <img
-                src={mockImageUrl(item.coverId)}
-                alt={`${item.title} 封面`}
-              />
+              <CatalogCover coverId={item.coverId} title={item.title} />
               <div>
                 <h2>{item.title}</h2>
                 <p>{item.author}</p>
@@ -81,8 +80,12 @@ export function LibraryPage() {
 
       {page && !page.items.length ? (
         <section className="empty-state">
-          <h2>没有匹配结果</h2>
-          <p>尝试更换标题、作者或标签关键词。</p>
+          <h2>{page.query ? "没有匹配结果" : "输入关键词开始搜索"}</h2>
+          <p>
+            {page.query
+              ? "尝试更换标题、作者或标签关键词。"
+              : "输入漫画标题、作者或标签开始搜索。"}
+          </p>
         </section>
       ) : null}
     </div>

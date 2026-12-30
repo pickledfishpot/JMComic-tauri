@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 当前仅覆盖登录，目录、阅读和下载仍使用 mock；真实 JM 登录及 macOS 会话人工验收已通过。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v7 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
+当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 已覆盖登录、目录搜索和漫画详情；真实封面、阅读与下载仍使用 mock。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情人眼验收尚未执行。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v7 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
 
 ## 环境版本
 
@@ -56,15 +56,21 @@ JMCOMIC_SESSION_MODE=mock pnpm tauri dev
 
 mock 账号为 `demo / correct-password`。可通过 `JMCOMIC_SESSION_BASE_URL` 注入本地 HTTP fixture；`mock` 模式不能同时配置该地址。协议、安全存储和错误语义见[登录与会话协议](docs/auth-protocol.md)。真实 JM 登录及 macOS 会话人工验收已通过。
 
-## 可选本地 HTTP 目录 mock
+## 真实目录与可选 HTTP fixture
 
-默认使用内存目录 fixture。开发时可通过环境变量切换到本地 HTTP mock：
+默认使用真实 JM 目录搜索和漫画详情。完整离线 mock 需要同时设置：
+
+```bash
+JMCOMIC_SESSION_MODE=mock JMCOMIC_CATALOG_MODE=mock pnpm tauri dev
+```
+
+原有自定义 HTTP fixture 保持不变：
 
 ```bash
 JMCOMIC_CATALOG_BASE_URL=http://127.0.0.1:8000/api pnpm tauri dev
 ```
 
-Transport 提供两个 mock endpoint：`GET <基础地址>/search?query=<关键词>` 返回 `CatalogPage`，`GET <基础地址>/detail?id=<字符串 ID>` 返回 `CatalogDetail`，类型均由 Rust 生成。该服务由开发测试自行提供，应用不会启动独立后端；Rust 契约测试会自动启动一次性 loopback server。
+该 fixture 提供 `GET <基础地址>/search?query=<关键词>` 和 `GET <基础地址>/detail?id=<字符串 ID>`。真实目录协议、Cookie 域绑定和封面边界见[目录搜索与详情协议](docs/catalog-protocol.md)。真实目录搜索 macOS 人工验收已通过，漫画详情人眼验收尚未执行，应用不会启动独立后端。
 
 ## 可选本地 HTTP 阅读 mock
 
@@ -89,5 +95,6 @@ JMCOMIC_READER_BASE_URL=http://127.0.0.1:18080/api pnpm tauri dev
 - [产品与平台行为基线](docs/behavior-baseline.md)
 - [四端交付计划](docs/delivery-plan.md)
 - [登录与会话协议](docs/auth-protocol.md)
+- [目录搜索与详情协议](docs/catalog-protocol.md)
 - [阅读 HTTP 契约](docs/reader-protocol.md)
 - [框架初始化记录](docs/framework-scaffold.md)

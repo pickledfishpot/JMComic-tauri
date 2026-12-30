@@ -1,4 +1,4 @@
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use reqwest::{
     Client, StatusCode, Url,
@@ -18,31 +18,9 @@ const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 const STORED_SESSION_VERSION: u32 = 1;
 
 #[derive(Deserialize)]
-struct ApiEnvelope {
-    code: i64,
-    data: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct LoginData {
-    uid: JsonId,
+    uid: upstream::JsonId,
     username: String,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum JsonId {
-    String(String),
-    Number(serde_json::Number),
-}
-
-impl JsonId {
-    fn into_string(self) -> String {
-        match self {
-            Self::String(value) => value,
-            Self::Number(value) => value.to_string(),
-        }
-    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -52,6 +30,21 @@ struct StoredSession {
     domain: String,
     cookie: String,
     user: UserProfile,
+}
+
+impl StoredSession {
+    fn parse(secret: &str, domain: &str) -> Result<Self, CoreError> {
+        let stored: Self = serde_json::from_str(secret).map_err(|_| CoreError::Unauthorized)?;
+        if stored.version != STORED_SESSION_VERSION
+            || stored.domain != domain
+            || stored.cookie.is_empty()
+            || stored.user.id.is_empty()
+            || stored.user.username.is_empty()
+        {
+            return Err(CoreError::Unauthorized);
+        }
+        Ok(stored)
+    }
 }
 
 pub struct HttpSessionTransport {
@@ -133,7 +126,7 @@ impl HttpSessionTransport {
 
         let headers = response.headers().clone();
         let body = response_body(response).await?;
-        let envelope: ApiEnvelope = serde_json::from_slice(&body)
+        let envelope: upstream::ApiEnvelope = serde_json::from_slice(&body)
             .map_err(|_| CoreError::InvalidData("JM 登录响应格式无效".into()))?;
         match envelope.code {
             200 => {}
@@ -174,27 +167,17 @@ impl HttpSessionTransport {
 
 impl SessionTransport for HttpSessionTransport {
     async fn login(&self, input: &LoginInput) -> Result<AuthenticatedSession, CoreError> {
-        let timestamp = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| CoreError::Transport("系统时间无效，无法生成 JM 请求签名".into()))?
-            .as_secs()
-            .to_string();
+        let timestamp = upstream::current_timestamp()?;
         self.login_at(input, &timestamp).await
     }
 
     async fn restore_session(&self, secret: &str) -> Result<UserProfile, CoreError> {
-        let stored: StoredSession =
-            serde_json::from_str(secret).map_err(|_| CoreError::Unauthorized)?;
-        if stored.version != STORED_SESSION_VERSION
-            || stored.domain != self.domain()
-            || stored.cookie.is_empty()
-            || stored.user.id.is_empty()
-            || stored.user.username.is_empty()
-        {
-            return Err(CoreError::Unauthorized);
-        }
-        Ok(stored.user)
+        Ok(StoredSession::parse(secret, self.domain())?.user)
     }
+}
+
+pub(crate) fn session_cookie(secret: &str, domain: &str) -> Result<String, CoreError> {
+    Ok(StoredSession::parse(secret, domain)?.cookie)
 }
 
 fn request_error(error: reqwest::Error) -> CoreError {

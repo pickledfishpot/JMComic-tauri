@@ -1,4 +1,7 @@
-use std::fmt::Write as _;
+use std::{
+    fmt::Write as _,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use aes::Aes256;
 use base64::{Engine as _, engine::general_purpose::STANDARD as BASE64};
@@ -7,6 +10,7 @@ use ecb::{
     cipher::{BlockModeDecrypt, KeyInit, block_padding::Pkcs7},
 };
 use md5::{Digest as _, Md5};
+use serde::Deserialize;
 
 use crate::CoreError;
 
@@ -21,6 +25,36 @@ type Aes256EcbDecryptor = Decryptor<Aes256>;
 pub(crate) struct RequestAuth {
     pub(crate) token: String,
     pub(crate) tokenparam: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ApiEnvelope {
+    pub(crate) code: i64,
+    pub(crate) data: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub(crate) enum JsonId {
+    String(String),
+    Number(serde_json::Number),
+}
+
+impl JsonId {
+    pub(crate) fn into_string(self) -> String {
+        match self {
+            Self::String(value) => value,
+            Self::Number(value) => value.to_string(),
+        }
+    }
+}
+
+pub(crate) fn current_timestamp() -> Result<String, CoreError> {
+    Ok(SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|_| CoreError::Transport("系统时间无效，无法生成 JM 请求签名".into()))?
+        .as_secs()
+        .to_string())
 }
 
 pub(crate) fn request_auth(timestamp: &str) -> RequestAuth {

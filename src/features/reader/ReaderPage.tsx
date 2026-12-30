@@ -57,11 +57,7 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
               : "/library"
         }
       >
-        {offline
-          ? "← 返回本地图库"
-          : chapter
-            ? "← 返回漫画详情"
-            : "← 返回目录搜索"}
+        {offline ? "← 返回本地图库" : chapter ? "← 返回漫画详情" : "← 返回搜索"}
       </Link>
 
       {isLoading ? (

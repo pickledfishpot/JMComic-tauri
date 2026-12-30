@@ -9,7 +9,7 @@ import {
   getFavorite,
   removeFavorite,
 } from "../../platform/favorites";
-import { mockImageUrl } from "../../platform/poc";
+import { CatalogCover } from "./CatalogCover";
 
 export function DetailPage() {
   const params = useParams();
@@ -59,7 +59,7 @@ export function DetailPage() {
   return (
     <div className="page-stack">
       <Link className="back-link" to="/library">
-        ← 返回目录搜索
+        ← 返回搜索
       </Link>
 
       {isLoading ? <p className="loading">正在读取漫画详情…</p> : null}
@@ -77,10 +77,7 @@ export function DetailPage() {
       {detail ? (
         <>
           <header className="catalog-detail">
-            <img
-              src={mockImageUrl(detail.coverId)}
-              alt={`${detail.title} 封面`}
-            />
+            <CatalogCover coverId={detail.coverId} title={detail.title} />
             <div>
               <p className="eyebrow">Catalog detail</p>
               <h1>{detail.title}</h1>

@@ -1,9 +1,11 @@
 mod http;
+mod jm;
 mod model;
 mod service;
 mod transport;
 
 pub use http::HttpCatalogTransport;
+pub use jm::JmCatalogTransport;
 pub use model::{CatalogDetail, CatalogPage, CatalogSummary, ChapterSummary};
 pub use service::CatalogService;
 pub use transport::{CatalogTransport, MockCatalogTransport};

@@ -32,7 +32,7 @@ impl From<CoreError> for CommandError {
             CoreError::InvalidInput(message) => Self::new("invalid_input", &message),
             CoreError::InvalidCredentials => Self::new("invalid_credentials", "用户名或密码错误"),
             CoreError::Unauthorized => Self::new("unauthorized", "登录状态已失效"),
-            CoreError::UnknownResource(_) => Self::new("not_found", "mock 资源不存在"),
+            CoreError::UnknownResource(_) => Self::new("not_found", "资源不存在"),
             CoreError::Transport(message) => Self::new("upstream", &message),
             CoreError::Database(_) | CoreError::Io(_) => Self::new("storage", "本地存储操作失败"),
             CoreError::SecureStore(_) => Self::new("secure_store", "安全存储操作失败"),

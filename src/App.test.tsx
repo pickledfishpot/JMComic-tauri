@@ -325,7 +325,7 @@ describe("desktop application", () => {
     render(<App />);
 
     expect(
-      await screen.findByRole("heading", { name: "目录搜索" }),
+      await screen.findByRole("heading", { name: "搜索" }),
     ).toBeInTheDocument();
     expect(
       await screen.findByRole("link", { name: "开发 PoC" }),
@@ -627,7 +627,7 @@ describe("desktop application", () => {
     );
     await user.click(screen.getByRole("button", { name: "重试" }));
     expect(
-      await screen.findByRole("heading", { name: "目录搜索" }),
+      await screen.findByRole("heading", { name: "搜索" }),
     ).toBeInTheDocument();
   });
 
@@ -648,11 +648,51 @@ describe("desktop application", () => {
     const user = userEvent.setup();
     render(<App />);
 
-    await user.type(await screen.findByLabelText("搜索目录"), "tauri");
+    await user.type(await screen.findByLabelText("搜索漫画"), "tauri");
     await user.click(screen.getByRole("button", { name: "搜索" }));
 
     expect(await screen.findByText("Tauri Field Guide")).toBeInTheDocument();
     expect(mockedSearchCatalog).toHaveBeenCalledWith("tauri");
+  });
+
+  it("shows an initial search prompt instead of an empty result", async () => {
+    render(<App />);
+
+    expect(
+      await screen.findByRole("heading", { name: "输入关键词开始搜索" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("共 0 项")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "没有匹配结果" })).toBeNull();
+  });
+
+  it("shows a placeholder instead of sending real covers to the mock protocol", async () => {
+    mockedSearchCatalog.mockImplementation(async (query) => ({
+      items: query
+        ? [
+            {
+              id: "100002",
+              title: "Tauri Field Guide",
+              author: "WebView Team",
+              coverId: "",
+              tags: ["tauri"],
+            },
+          ]
+        : [],
+      total: query ? 1 : 0,
+      query,
+    }));
+    const user = userEvent.setup();
+    render(<App />);
+
+    await user.type(await screen.findByLabelText("搜索漫画"), "tauri");
+    await user.click(screen.getByRole("button", { name: "搜索" }));
+
+    expect(
+      await screen.findByRole("img", {
+        name: "Tauri Field Guide 封面待接入",
+      }),
+    ).toBeInTheDocument();
+    expect(mockedMockImageUrl).not.toHaveBeenCalled();
   });
 
   it("opens catalog details and returns to search", async () => {
@@ -689,9 +729,9 @@ describe("desktop application", () => {
     expect(screen.getByText("共 2 话")).toBeInTheDocument();
     expect(mockedGetCatalogDetail).toHaveBeenCalledWith("100002");
 
-    await user.click(screen.getByRole("link", { name: "← 返回目录搜索" }));
+    await user.click(screen.getByRole("link", { name: "← 返回搜索" }));
     expect(
-      await screen.findByRole("heading", { name: "目录搜索" }),
+      await screen.findByRole("heading", { name: "搜索" }),
     ).toBeInTheDocument();
   });
 
@@ -1208,7 +1248,7 @@ describe("desktop application", () => {
     await user.click(await screen.findByRole("button", { name: "登录" }));
 
     expect(
-      await screen.findByRole("heading", { name: "目录搜索" }),
+      await screen.findByRole("heading", { name: "搜索" }),
     ).toBeInTheDocument();
     expect(mockedLogin).toHaveBeenCalledWith({
       username: "demo",
