@@ -4,7 +4,7 @@ use rusqlite::Connection;
 
 use crate::CoreError;
 
-const SCHEMA_VERSION: u32 = 7;
+const SCHEMA_VERSION: u32 = 8;
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     if let Some(parent) = path.parent() {
@@ -75,7 +75,8 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                image_id TEXT PRIMARY KEY,
                byte_size INTEGER NOT NULL,
                checksum TEXT NOT NULL,
-               access_order INTEGER NOT NULL
+               access_order INTEGER NOT NULL,
+               content_type TEXT NOT NULL DEFAULT 'image/svg+xml'
              );",
         )?;
         if version == 2 {
@@ -91,6 +92,12 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                 "ALTER TABLE chapter_download_task
                    ADD COLUMN queue_order INTEGER NOT NULL DEFAULT 0;
                  UPDATE chapter_download_task SET queue_order = rowid;",
+            )?;
+        }
+        if version == 7 {
+            transaction.execute_batch(
+                "ALTER TABLE reader_image_cache
+                   ADD COLUMN content_type TEXT NOT NULL DEFAULT 'image/svg+xml';",
             )?;
         }
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
@@ -280,5 +287,39 @@ mod tests {
         assert_eq!(version, SCHEMA_VERSION);
         assert_eq!(queue_order, 42);
         assert_eq!(cache_tables, 1);
+    }
+
+    #[test]
+    fn schema_v7_preserves_reader_cache_and_adds_content_type() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("poc.sqlite");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE reader_image_cache (
+                   image_id TEXT PRIMARY KEY,
+                   byte_size INTEGER NOT NULL,
+                   checksum TEXT NOT NULL,
+                   access_order INTEGER NOT NULL
+                 );
+                 INSERT INTO reader_image_cache VALUES ('reader-a', 3, 'checksum', 7);
+                 PRAGMA user_version = 7;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = open_database(&path).unwrap();
+        let version: u32 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        let content_type: String = connection
+            .query_row(
+                "SELECT content_type FROM reader_image_cache WHERE image_id = 'reader-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(content_type, "image/svg+xml");
     }
 }

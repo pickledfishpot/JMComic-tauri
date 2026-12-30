@@ -62,5 +62,5 @@ pub struct PocSnapshot {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImagePayload {
     pub bytes: Vec<u8>,
-    pub content_type: &'static str,
+    pub content_type: String,
 }

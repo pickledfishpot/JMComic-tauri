@@ -121,7 +121,7 @@ impl ReaderTransport for HttpReaderTransport {
         }
         Ok(ImagePayload {
             bytes,
-            content_type: "image/svg+xml",
+            content_type: "image/svg+xml".into(),
         })
     }
 }

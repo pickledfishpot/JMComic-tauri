@@ -2,7 +2,7 @@
 
 ## 1. 范围与结论
 
-使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录与目录协议、mock 阅读/下载垂直切片和本地 HTTP fixture 契约。真实 JM 已覆盖登录、目录搜索和漫画详情；真实封面、阅读与下载仍使用 mock。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情人眼验收尚未执行。
+使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录、目录与在线阅读协议、mock 下载垂直切片和本地 HTTP fixture 契约。真实 JM 已覆盖登录、目录搜索、漫画详情和在线阅读；真实封面与正式真实下载尚未接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情与真实阅读图片人眼验收尚未执行。
 
 当前结论：
 
@@ -63,6 +63,7 @@ pnpm dlx create-tauri-app@latest jmcomic-tauri \
 | `reqwest` | 0.13.5 |
 | `aes` / `ecb` | 0.9.4 / 0.2.1 |
 | `base64` / `md-5` | 0.23.1 / 0.11.0 |
+| `image` | 0.25.10 |
 | `rusqlite` | 0.44.0 |
 | `keyring` | 4.2.0 |
 | Vitest | 5.1.2 |
@@ -96,7 +97,7 @@ pnpm quality
 当前结果：
 
 - React：46 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、真实目录初始引导与封面占位、详情收藏、多章节下载、阅读缩放、HTTP 图片异步重试、离线错误隔离、收藏、阅读预取、缓存清理、阅读进度和 PoC 交互。
-- Rust workspace：145 个测试通过，其中 core 129 个、Tauri 16 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、真实目录签名/解密/Cookie 域绑定/章节映射、目录与阅读 HTTP fixture 契约、schema v7 升级、下载队列与暂停恢复、内存/磁盘缓存、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
+- Rust workspace：163 个测试通过，其中 core 143 个、Tauri 20 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、真实目录/阅读签名与解密、真实图片 CDN 与反分割、GIF/APNG/动画 WebP 旁路、真实 MIME 缓存、目录与阅读 HTTP fixture 契约、schema v8 升级、下载队列与暂停恢复、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -158,9 +159,9 @@ pnpm quality
 
 最小阅读器：
 
-- `ReaderService` 通过独立 `ReaderTransport` 查询章节，`reader_chapter` 返回有序 `ReaderPage`、空图片状态和前后章摘要。
-- 当前提供内存 `MockReaderTransport` 与 `HttpReaderTransport`；`JMCOMIC_READER_BASE_URL` 统一切换阅读器、预取和正式下载，默认使用内存 fixture。HTTP chapter 最大 1 MiB、SVG 图片最大 4 MiB，超时 10 秒，真实 JM 阅读协议尚未接入。
-- 本地权威契约与脱敏数据见 `docs/reader-protocol.md` 和 `fixtures/reader/`；`scripts/mock-reader-server.mjs` 仅供人工 loopback 验收，应用不启动独立后端。
+- `ReaderService` 通过独立 `ReaderTransport` 查询章节，`reader_chapter` 返回有序 `ReaderPage`、空图片状态和前后章摘要；真实模式通过独立 `catalogId` 还原漫画上下文，详情、历史和前后章导航均保留该参数。
+- 默认 `JmReaderTransport` 接入真实 `/chapter/`、`chapter_view_template`、`/album/` 和图片 CDN；真实静态图片按协议反分割，GIF/APNG/动画 WebP 原样返回。API 最大 1 MiB、图片最大 20 MiB，API/图片超时分别为 10/30 秒，解码具有尺寸和内存上限，CPU 工作进入阻塞任务池。
+- `JMCOMIC_READER_BASE_URL` 保留 `HttpReaderTransport` fixture，`JMCOMIC_READER_MODE=mock` 显式选择内存 mock。真实协议见 `docs/jm-reader-protocol.md`，本地 fixture 见 `docs/reader-protocol.md`；应用不启动独立后端，真实图片人眼 review 尚未执行。
 - 详情章节进入 `/reader/:chapterId`，页面以竖向图片展示页码，支持空图片、错误重试、返回详情和前后章导航；图片保留稳定宽高，非首屏原生懒加载，恢复进度目标页临时提升为 eager。
 - `reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成计划，React 最多启动两个预取 worker 并以章节代次忽略旧计划；Tauri 对计划内图片在途去重，以全局两个许可限制实际 Transport 并发，预取失败不打断可见阅读。
 - HTTP 模式下 `jmimg` 未命中只返回错误，不回退 mock 或阻塞协议线程；`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，最终失败展示手动重试，离线图片不调用在线加载。
@@ -172,7 +173,7 @@ pnpm quality
 
 正式多章节下载队列：
 
-- 共享 `poc.sqlite` 使用 schema v7，包含 `chapter_download_task`、`chapter_download_page`、漫画标题/作者元数据、持久化 `queue_order` 和 `reader_image_cache` 索引；v1/v2/v5/v6 可升级且保留既有数据，高版本 schema 拒绝启动，连接设置 5 秒 `busy_timeout`。
+- 共享 `poc.sqlite` 使用 schema v8，包含 `chapter_download_task`、`chapter_download_page`、漫画标题/作者元数据、持久化 `queue_order` 和带真实 `content_type` 的 `reader_image_cache` 索引；v1/v2/v5/v6/v7 可升级且保留既有数据，高版本 schema 拒绝启动，连接设置 5 秒 `busy_timeout`。
 - `DownloadService` 以章节 ID 幂等创建任务，新任务、重试和暂停恢复进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行下载，当前任务完成、暂停、取消或失败后自动推进队列，空章节不能创建任务；桌面 mock 每页延迟 1 秒，便于人工验收进度、暂停和取消。
 - 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用 `.svg.part` 和原子重命名，不向 React 暴露本地路径。
 - 支持 queued 直接暂停/取消、running 通过独立标记在页面操作边界暂停/取消，失败、取消或暂停后的显式恢复与重试、完整页断点、缺失文件重下，以及重命名后数据库未提交的对账；重启保留 queued 并恢复调度，paused 保持暂停，仅将 running 中断标记为 failed。页内并发尚未实现。

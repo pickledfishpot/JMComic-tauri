@@ -22,6 +22,7 @@ pub struct ReaderDiskCache {
 struct CacheRecord {
     byte_size: i64,
     checksum: String,
+    content_type: String,
 }
 
 impl ReaderDiskCache {
@@ -48,12 +49,13 @@ impl ReaderDiskCache {
         let connection = self.connection()?;
         let record = connection
             .query_row(
-                "SELECT byte_size, checksum FROM reader_image_cache WHERE image_id = ?1",
+                "SELECT byte_size, checksum, content_type FROM reader_image_cache WHERE image_id = ?1",
                 [image_id],
                 |row| {
                     Ok(CacheRecord {
                         byte_size: row.get(0)?,
                         checksum: row.get(1)?,
+                        content_type: row.get(2)?,
                     })
                 },
             )
@@ -62,7 +64,7 @@ impl ReaderDiskCache {
             return Ok(None);
         };
         let Some(bytes) = self.read_validated(image_id, &record)? else {
-            self.invalidate(image_id)?;
+            self.invalidate(image_id, &record.content_type)?;
             return Ok(None);
         };
         connection.execute(
@@ -73,16 +75,20 @@ impl ReaderDiskCache {
         )?;
         Ok(Some(ImagePayload {
             bytes,
-            content_type: "image/svg+xml",
+            content_type: record.content_type,
         }))
     }
 
     pub fn insert(&self, image_id: &str, image: &ImagePayload) -> Result<bool, CoreError> {
         validate_image_id(image_id)?;
         self.ensure_cache_root()?;
-        if image.content_type != "image/svg+xml" || image.bytes.is_empty() {
+        if !matches!(
+            image.content_type.as_str(),
+            "image/svg+xml" | "image/png" | "image/jpeg" | "image/webp" | "image/gif"
+        ) || image.bytes.is_empty()
+        {
             return Err(CoreError::InvalidData(
-                "阅读磁盘缓存只接受非空 mock SVG".into(),
+                "阅读磁盘缓存只接受受支持的图片格式".into(),
             ));
         }
         let byte_size = i64::try_from(image.bytes.len())
@@ -91,7 +97,7 @@ impl ReaderDiskCache {
             return Ok(false);
         }
 
-        let final_path = self.file_path(image_id);
+        let final_path = self.file_path_for_type(image_id, &image.content_type);
         let part_path = self.part_path(image_id);
         fs::write(&part_path, &image.bytes)?;
         if let Err(error) = replace_file(&part_path, &final_path) {
@@ -102,9 +108,10 @@ impl ReaderDiskCache {
             image_id,
             byte_size,
             checksum: &checksum(&image.bytes),
+            content_type: &image.content_type,
         })?;
-        for evicted_id in evicted {
-            match fs::remove_file(self.file_path(&evicted_id)) {
+        for (evicted_id, content_type) in evicted {
+            match fs::remove_file(self.file_path_for_type(&evicted_id, &content_type)) {
                 Ok(()) => {}
                 Err(error) if error.kind() == ErrorKind::NotFound => {}
                 Err(error) => return Err(error.into()),
@@ -152,7 +159,7 @@ impl ReaderDiskCache {
         image_id: &str,
         record: &CacheRecord,
     ) -> Result<Option<Vec<u8>>, CoreError> {
-        let path = self.file_path(image_id);
+        let path = self.file_path_for_type(image_id, &record.content_type);
         let canonical = match path.canonicalize() {
             Ok(path) => path,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
@@ -171,12 +178,12 @@ impl ReaderDiskCache {
         Ok(valid.then_some(bytes))
     }
 
-    fn invalidate(&self, image_id: &str) -> Result<(), CoreError> {
+    fn invalidate(&self, image_id: &str, content_type: &str) -> Result<(), CoreError> {
         self.connection()?.execute(
             "DELETE FROM reader_image_cache WHERE image_id = ?1",
             [image_id],
         )?;
-        match fs::remove_file(self.file_path(image_id)) {
+        match fs::remove_file(self.file_path_for_type(image_id, content_type)) {
             Ok(()) => {}
             Err(error) if error.kind() == ErrorKind::NotFound => {}
             Err(error) => return Err(error.into()),
@@ -184,19 +191,20 @@ impl ReaderDiskCache {
         Ok(())
     }
 
-    fn index_and_evict(&self, entry: CacheEntry<'_>) -> Result<Vec<String>, CoreError> {
+    fn index_and_evict(&self, entry: CacheEntry<'_>) -> Result<Vec<(String, String)>, CoreError> {
         let mut connection = self.connection()?;
         let transaction = connection.transaction()?;
         let access_order = next_access_order(&transaction)?;
         transaction.execute(
             "INSERT OR REPLACE INTO reader_image_cache (
-               image_id, byte_size, checksum, access_order
-             ) VALUES (?1, ?2, ?3, ?4)",
+               image_id, byte_size, checksum, access_order, content_type
+             ) VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 entry.image_id,
                 entry.byte_size,
                 entry.checksum,
-                access_order
+                access_order,
+                entry.content_type
             ],
         )?;
         let mut evicted = Vec::new();
@@ -209,14 +217,14 @@ impl ReaderDiskCache {
             if total <= self.max_bytes {
                 break;
             }
-            let oldest: String = transaction.query_row(
-                "SELECT image_id FROM reader_image_cache ORDER BY access_order, image_id LIMIT 1",
+            let oldest: (String, String) = transaction.query_row(
+                "SELECT image_id, content_type FROM reader_image_cache ORDER BY access_order, image_id LIMIT 1",
                 [],
-                |row| row.get(0),
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
             transaction.execute(
                 "DELETE FROM reader_image_cache WHERE image_id = ?1",
-                [&oldest],
+                [&oldest.0],
             )?;
             evicted.push(oldest);
         }
@@ -226,6 +234,14 @@ impl ReaderDiskCache {
 
     fn file_path(&self, image_id: &str) -> PathBuf {
         self.cache_dir.join(format!("{image_id}.svg"))
+    }
+
+    fn file_path_for_type(&self, image_id: &str, content_type: &str) -> PathBuf {
+        if content_type == "image/svg+xml" {
+            self.file_path(image_id)
+        } else {
+            self.cache_dir.join(format!("{image_id}.img"))
+        }
     }
 
     fn part_path(&self, image_id: &str) -> PathBuf {
@@ -246,6 +262,7 @@ struct CacheEntry<'a> {
     image_id: &'a str,
     byte_size: i64,
     checksum: &'a str,
+    content_type: &'a str,
 }
 
 fn next_access_order(connection: &Connection) -> Result<i64, CoreError> {
@@ -270,10 +287,10 @@ fn replace_file(part_path: &Path, final_path: &Path) -> std::io::Result<()> {
 }
 
 fn validate_image_id(image_id: &str) -> Result<(), CoreError> {
-    if !image_id.starts_with("reader-")
-        || !image_id
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    if !(image_id.starts_with("reader-") || image_id.starts_with("jm-"))
+        || !image_id.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.')
+        })
     {
         return Err(CoreError::InvalidId(image_id.to_owned()));
     }
@@ -307,7 +324,7 @@ mod tests {
     fn image(bytes: &[u8]) -> ImagePayload {
         ImagePayload {
             bytes: bytes.to_vec(),
-            content_type: "image/svg+xml",
+            content_type: "image/svg+xml".into(),
         }
     }
 
@@ -323,6 +340,27 @@ mod tests {
         assert_eq!(usage.image_count, 1);
         assert_eq!(usage.total_bytes, 3);
         assert_eq!(usage.max_bytes, 1024);
+    }
+
+    #[test]
+    fn disk_cache_preserves_real_image_content_type_across_reopen() {
+        let temp = TempDir::new().unwrap();
+        let initial = cache(&temp, 1024);
+        let expected = ImagePayload {
+            bytes: vec![1, 2, 3],
+            content_type: "image/png".into(),
+        };
+        assert!(
+            initial
+                .insert("jm-200002-220980-00001.png", &expected)
+                .unwrap()
+        );
+
+        let reopened = cache(&temp, 1024);
+        assert_eq!(
+            reopened.get("jm-200002-220980-00001.png").unwrap(),
+            Some(expected)
+        );
     }
 
     #[test]

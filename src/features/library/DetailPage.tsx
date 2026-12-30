@@ -130,7 +130,7 @@ export function DetailPage() {
                   <li key={chapter.id}>
                     <Link
                       className="chapter-link"
-                      to={`/reader/${encodeURIComponent(chapter.id)}`}
+                      to={`/reader/${encodeURIComponent(chapter.id)}?catalogId=${encodeURIComponent(id)}`}
                       aria-label={`阅读 ${chapter.title}`}
                     >
                       <span className="chapter-number" aria-hidden="true">

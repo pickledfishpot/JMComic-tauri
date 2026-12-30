@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import type { CSSProperties } from "react";
 import { errorMessage } from "../../platform/errors";
 import { getOfflineChapter, offlineKeys } from "../../platform/offline";
@@ -11,7 +11,11 @@ import { useReaderZoom, useReaderZoomShortcuts } from "./useReaderZoom";
 
 export function ReaderPage({ offline = false }: { offline?: boolean }) {
   const params = useParams();
+  const [searchParams] = useSearchParams();
   const chapterId = params.chapterId ?? "";
+  const catalogId = offline
+    ? undefined
+    : (searchParams.get("catalogId") ?? undefined);
   const readerBase = offline ? "/offline" : "/reader";
   const {
     data: chapter,
@@ -22,9 +26,11 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
   } = useQuery({
     queryKey: offline
       ? offlineKeys.chapter(chapterId)
-      : readerKeys.chapter(chapterId),
+      : readerKeys.chapter(chapterId, catalogId),
     queryFn: () =>
-      offline ? getOfflineChapter(chapterId) : getReaderChapter(chapterId),
+      offline
+        ? getOfflineChapter(chapterId)
+        : getReaderChapter(chapterId, catalogId),
     enabled: Boolean(chapterId),
   });
   const {
@@ -44,6 +50,13 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
   const readerZoomStyle = {
     "--reader-page-width": zoom === "fit" ? "100%" : `${720 * (zoom / 100)}px`,
   } as CSSProperties;
+
+  function chapterLocation(id: string) {
+    const path = `${readerBase}/${encodeURIComponent(id)}`;
+    return offline || !chapter
+      ? path
+      : `${path}?catalogId=${encodeURIComponent(chapter.catalogId)}`;
+  }
 
   return (
     <div className="page-stack reader-page">
@@ -177,18 +190,14 @@ export function ReaderPage({ offline = false }: { offline?: boolean }) {
 
           <nav className="reader-navigation" aria-label="章节导航">
             {chapter.previousChapter ? (
-              <Link
-                to={`${readerBase}/${encodeURIComponent(chapter.previousChapter.id)}`}
-              >
+              <Link to={chapterLocation(chapter.previousChapter.id)}>
                 ← 上一章：{chapter.previousChapter.title}
               </Link>
             ) : (
               <span aria-disabled="true">已经是第一章</span>
             )}
             {chapter.nextChapter ? (
-              <Link
-                to={`${readerBase}/${encodeURIComponent(chapter.nextChapter.id)}`}
-              >
+              <Link to={chapterLocation(chapter.nextChapter.id)}>
                 下一章：{chapter.nextChapter.title} →
               </Link>
             ) : (

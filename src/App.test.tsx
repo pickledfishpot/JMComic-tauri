@@ -274,7 +274,7 @@ describe("desktop application", () => {
     mockedGetCatalogDetail.mockResolvedValue(tauriDetail);
     mockedGetReaderChapter.mockResolvedValue(typedCommandsChapter);
     mockedGetReaderPrefetchPlan.mockImplementation(
-      (chapterId, _currentPage, generation) =>
+      (chapterId, _catalogId, _currentPage, generation) =>
         Promise.resolve({ chapterId, generation, imageIds: [] }),
     );
     mockedPrefetchReaderImage.mockResolvedValue(true);
@@ -814,7 +814,10 @@ describe("desktop application", () => {
     expect(
       await screen.findByRole("heading", { name: "Typed commands", level: 1 }),
     ).toBeInTheDocument();
-    expect(mockedGetReaderChapter).toHaveBeenCalledWith("100002-chapter-002");
+    expect(mockedGetReaderChapter).toHaveBeenCalledWith(
+      "100002-chapter-002",
+      "100002",
+    );
   });
 
   it("loads an uncached online image asynchronously before retrying its URL", async () => {

@@ -149,7 +149,7 @@ pub fn image_protocol(
     let cover_id = request.uri().path().trim_start_matches('/');
     let result = if cover_id.starts_with("offline-") {
         crate::offline::image(context.app_handle(), cover_id)
-    } else if cover_id.starts_with("reader-") {
+    } else if cover_id.starts_with("reader-") || cover_id.starts_with("jm-") {
         crate::reader::image(context.app_handle(), cover_id)
     } else {
         context

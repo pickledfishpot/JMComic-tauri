@@ -61,7 +61,7 @@ impl<T: Transport> PocCore<T> {
 
         Ok(ImagePayload {
             bytes: response.body,
-            content_type: "image/svg+xml",
+            content_type: "image/svg+xml".into(),
         })
     }
 

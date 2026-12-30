@@ -67,15 +67,16 @@ impl ReaderManager {
         })
     }
 
-    async fn plan(
+    async fn plan_with_catalog(
         &self,
         chapter_id: &str,
+        catalog_id: Option<&str>,
         current_page: u32,
         generation: u64,
     ) -> Result<ReaderPrefetchPlan, CoreError> {
         let mut plan = self
             .service
-            .prefetch_plan(chapter_id, current_page, generation)
+            .prefetch_plan_with_catalog(chapter_id, catalog_id, current_page, generation)
             .await?;
         if !self.register_generation(&plan) {
             plan.image_ids.clear();
@@ -357,20 +358,26 @@ pub fn image(app: &AppHandle, image_id: &str) -> Result<ImagePayload, CommandErr
 #[tauri::command]
 pub async fn reader_chapter(
     id: String,
+    catalog_id: Option<String>,
     state: State<'_, ReaderManager>,
 ) -> Result<ReaderChapter, CommandError> {
-    state.service.chapter(&id).await.map_err(Into::into)
+    state
+        .service
+        .chapter_with_catalog(&id, catalog_id.as_deref())
+        .await
+        .map_err(Into::into)
 }
 
 #[tauri::command]
 pub async fn reader_prefetch_plan(
     chapter_id: String,
+    catalog_id: Option<String>,
     current_page: u32,
     generation: u64,
     state: State<'_, ReaderManager>,
 ) -> Result<ReaderPrefetchPlan, CommandError> {
     state
-        .plan(&chapter_id, current_page, generation)
+        .plan_with_catalog(&chapter_id, catalog_id.as_deref(), current_page, generation)
         .await
         .map_err(Into::into)
 }

@@ -31,6 +31,7 @@ export function useReaderPrefetch(
       try {
         const plan = await getReaderPrefetchPlan(
           chapterId,
+          chapter.catalogId,
           currentPage,
           requestGeneration,
         );

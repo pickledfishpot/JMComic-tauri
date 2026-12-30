@@ -99,7 +99,7 @@ mod tests {
     fn image(size: usize) -> ImagePayload {
         ImagePayload {
             bytes: vec![1; size],
-            content_type: "image/svg+xml",
+            content_type: "image/svg+xml".into(),
         }
     }
 

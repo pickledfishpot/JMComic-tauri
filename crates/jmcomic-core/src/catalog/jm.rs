@@ -262,7 +262,11 @@ impl JmCatalogTransport {
         })
     }
 
-    async fn detail_at(&self, id: &str, timestamp: &str) -> Result<CatalogDetail, CoreError> {
+    pub(crate) async fn detail_at(
+        &self,
+        id: &str,
+        timestamp: &str,
+    ) -> Result<CatalogDetail, CoreError> {
         let data: DetailData = self
             .get_decoded(
                 self.detail_url.clone(),

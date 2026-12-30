@@ -4,21 +4,27 @@ import type { ReaderCacheUsage } from "./generated/ReaderCacheUsage";
 import type { ReaderPrefetchPlan } from "./generated/ReaderPrefetchPlan";
 
 export const readerKeys = {
-  chapter: (id: string) => ["reader", "chapter", id] as const,
+  chapter: (id: string, catalogId?: string) =>
+    ["reader", "chapter", id, catalogId ?? null] as const,
   cacheUsage: ["reader", "cache", "usage"] as const,
 };
 
-export function getReaderChapter(id: string): Promise<ReaderChapter> {
-  return invoke<ReaderChapter>("reader_chapter", { id });
+export function getReaderChapter(
+  id: string,
+  catalogId?: string,
+): Promise<ReaderChapter> {
+  return invoke<ReaderChapter>("reader_chapter", { id, catalogId });
 }
 
 export function getReaderPrefetchPlan(
   chapterId: string,
+  catalogId: string | undefined,
   currentPage: number,
   generation: number,
 ): Promise<ReaderPrefetchPlan> {
   return invoke<ReaderPrefetchPlan>("reader_prefetch_plan", {
     chapterId,
+    catalogId,
     currentPage,
     generation,
   });

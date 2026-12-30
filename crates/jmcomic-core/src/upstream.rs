@@ -15,6 +15,7 @@ use serde::Deserialize;
 use crate::CoreError;
 
 pub(crate) const DEFAULT_API_BASE_URL: &str = "https://www.cdnhjk.net";
+pub(crate) const DEFAULT_IMAGE_BASE_URL: &str = "https://cdn-msp.jmapiproxy1.cc";
 pub(crate) const APP_VERSION: &str = "2.1.2";
 pub(crate) const USER_AGENT: &str = "Mozilla/5.0 (Linux; Android 9; V1938CT Build/PQ3A.190705.11211812; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/91.0.4472.114 Safari/537.36";
 
@@ -76,7 +77,7 @@ pub(crate) fn decode_response_data(data: &str, timestamp: &str) -> Result<Vec<u8
         .map_err(|_| CoreError::InvalidData("JM 响应解密失败".into()))
 }
 
-fn md5_hex(input: &str) -> String {
+pub(crate) fn md5_hex(input: &str) -> String {
     let digest = Md5::digest(input.as_bytes());
     let mut encoded = String::with_capacity(digest.len() * 2);
     for byte in digest {

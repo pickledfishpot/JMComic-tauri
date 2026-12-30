@@ -7,6 +7,14 @@ use super::{ReaderChapter, ReaderPage};
 pub trait ReaderTransport: Send + Sync {
     fn chapter(&self, id: &str) -> impl Future<Output = Result<ReaderChapter, CoreError>> + Send;
 
+    fn chapter_with_catalog(
+        &self,
+        id: &str,
+        _catalog_id: Option<&str>,
+    ) -> impl Future<Output = Result<ReaderChapter, CoreError>> + Send {
+        self.chapter(id)
+    }
+
     fn image(&self, id: &str) -> impl Future<Output = Result<ImagePayload, CoreError>> + Send;
 }
 
@@ -94,7 +102,7 @@ pub fn mock_reader_image(id: &str) -> Option<ImagePayload> {
     );
     Some(ImagePayload {
         bytes: body.into_bytes(),
-        content_type: "image/svg+xml",
+        content_type: "image/svg+xml".into(),
     })
 }
 

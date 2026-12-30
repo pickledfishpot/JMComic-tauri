@@ -2,7 +2,7 @@
 
 独立的 Windows、macOS、Android、iOS 漫画阅读客户端，使用 Tauri v2、React、TypeScript、Vite 和 Rust。
 
-当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 已覆盖登录、目录搜索和漫画详情；真实封面、阅读与下载仍使用 mock。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情人眼验收尚未执行。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v7 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
+当前包含四端框架、桌面/移动平台布局、真实 JM 登录与会话安全存储、目录搜索、漫画详情、阅读器、正式多章节下载队列、本地图库、最近阅读、本地收藏和独立 PoC。真实 JM 已覆盖登录、目录搜索、漫画详情和在线阅读；真实封面与正式真实下载尚未接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情与真实阅读图片人眼验收尚未执行。在线与离线阅读共用 50%–200% 缩放、适应宽度、快捷键和本地偏好。在线阅读支持懒加载、当前页驱动的前向 8 页/后向 2 页预取、最多 2 个在途请求，以及有界内存和 256 MiB 磁盘缓存；设置页可查看并清理阅读缓存，不影响下载和离线数据。下载任务按提交顺序持久化排队，单活动章节自动推进队列，支持暂停恢复、排队/运行取消、失败重试、重启恢复和非活动任务及文件删除。`/favorites` 支持收藏搜索、取消、详情和离线入口；`/history` 提供最近阅读与在线/离线续读。`AppLayout` 根据 Rust runtime 选择桌面侧边栏或移动底部导航，阅读页支持沉浸模式与 safe area；共享 SQLite schema v8 支持下载、阅读进度、收藏和缓存索引持久化。真实 Android/iOS 环境验证暂缓。
 
 ## 环境版本
 
@@ -72,21 +72,21 @@ JMCOMIC_CATALOG_BASE_URL=http://127.0.0.1:8000/api pnpm tauri dev
 
 该 fixture 提供 `GET <基础地址>/search?query=<关键词>` 和 `GET <基础地址>/detail?id=<字符串 ID>`。真实目录协议、Cookie 域绑定和封面边界见[目录搜索与详情协议](docs/catalog-protocol.md)。真实目录搜索 macOS 人工验收已通过，漫画详情人眼验收尚未执行，应用不会启动独立后端。
 
-## 可选本地 HTTP 阅读 mock
+## 真实阅读与可选 HTTP fixture
 
-默认使用内存阅读 fixture。启动开发专用阅读 server：
+默认使用真实 JM 章节、图片和反分割。完整离线 mock 需要同时设置：
 
 ```bash
-node scripts/mock-reader-server.mjs
+JMCOMIC_SESSION_MODE=mock JMCOMIC_CATALOG_MODE=mock JMCOMIC_READER_MODE=mock pnpm tauri dev
 ```
 
-再设置环境变量启动应用，阅读器、预取与正式下载会统一使用 HTTP Transport：
+原有自定义 HTTP fixture 保持不变：
 
 ```bash
 JMCOMIC_READER_BASE_URL=http://127.0.0.1:18080/api pnpm tauri dev
 ```
 
-请求契约为 `GET <基础地址>/chapter?id=<字符串章节 ID>` 和 `GET <基础地址>/image?id=<字符串图片 ID>`。当前图片仅接受非空 mock SVG，经原始字节返回，不使用 JSON/base64。详见[阅读 HTTP 契约](docs/reader-protocol.md)和 `fixtures/reader/` 脱敏数据。
+该 fixture 契约为 `GET <基础地址>/chapter?id=<字符串章节 ID>` 和 `GET <基础地址>/image?id=<字符串图片 ID>`，图片仍为非空 mock SVG。真实阅读协议见[真实 JM 阅读与图片协议](docs/jm-reader-protocol.md)，本地 fixture 见[阅读 HTTP 契约](docs/reader-protocol.md)。真实封面与正式下载尚未接入，真实图片人眼 review 尚未执行。
 
 ## 文档
 
@@ -96,5 +96,6 @@ JMCOMIC_READER_BASE_URL=http://127.0.0.1:18080/api pnpm tauri dev
 - [四端交付计划](docs/delivery-plan.md)
 - [登录与会话协议](docs/auth-protocol.md)
 - [目录搜索与详情协议](docs/catalog-protocol.md)
+- [真实 JM 阅读与图片协议](docs/jm-reader-protocol.md)
 - [阅读 HTTP 契约](docs/reader-protocol.md)
 - [框架初始化记录](docs/framework-scaffold.md)

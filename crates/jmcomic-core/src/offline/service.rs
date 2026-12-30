@@ -105,7 +105,7 @@ impl OfflineService {
             .ok_or_else(|| CoreError::UnknownResource(format!("offline image {id}")))?;
         Ok(ImagePayload {
             bytes: fs::read(path)?,
-            content_type: "image/svg+xml",
+            content_type: "image/svg+xml".into(),
         })
     }
 

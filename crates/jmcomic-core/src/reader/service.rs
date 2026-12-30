@@ -22,6 +22,18 @@ impl<T: ReaderTransport> ReaderService<T> {
         self.transport.chapter(id).await
     }
 
+    pub async fn chapter_with_catalog(
+        &self,
+        id: &str,
+        catalog_id: Option<&str>,
+    ) -> Result<ReaderChapter, CoreError> {
+        let id = id.trim();
+        if id.is_empty() {
+            return Err(CoreError::InvalidInput("章节 ID 不能为空".into()));
+        }
+        self.transport.chapter_with_catalog(id, catalog_id).await
+    }
+
     pub async fn image(&self, id: &str) -> Result<ImagePayload, CoreError> {
         let id = id.trim();
         if id.is_empty() {
@@ -36,7 +48,18 @@ impl<T: ReaderTransport> ReaderService<T> {
         current_page: u32,
         generation: u64,
     ) -> Result<ReaderPrefetchPlan, CoreError> {
-        let chapter = self.chapter(id).await?;
+        self.prefetch_plan_with_catalog(id, None, current_page, generation)
+            .await
+    }
+
+    pub async fn prefetch_plan_with_catalog(
+        &self,
+        id: &str,
+        catalog_id: Option<&str>,
+        current_page: u32,
+        generation: u64,
+    ) -> Result<ReaderPrefetchPlan, CoreError> {
+        let chapter = self.chapter_with_catalog(id, catalog_id).await?;
         let image_ids = image_ids_for_prefetch(&chapter, current_page)?;
         Ok(ReaderPrefetchPlan {
             chapter_id: chapter.id,

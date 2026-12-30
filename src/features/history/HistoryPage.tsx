@@ -47,7 +47,7 @@ export function HistoryPage() {
               </div>
               <Link
                 className="continue-link"
-                to={`${item.offlineAvailable ? "/offline" : "/reader"}/${encodeURIComponent(item.chapterId)}`}
+                to={`${item.offlineAvailable ? "/offline" : "/reader"}/${encodeURIComponent(item.chapterId)}${item.offlineAvailable ? "" : `?catalogId=${encodeURIComponent(item.catalogId)}`}`}
               >
                 {item.offlineAvailable ? "离线续读" : "继续阅读"}
               </Link>
