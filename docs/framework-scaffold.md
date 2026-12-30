@@ -2,7 +2,7 @@
 
 ## 1. 范围与结论
 
-使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录、目录与在线阅读协议、mock 下载垂直切片和本地 HTTP fixture 契约。真实 JM 已覆盖登录、目录搜索、漫画详情和在线阅读；真实封面与正式真实下载尚未接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情与真实阅读图片人眼验收尚未执行。
+使用 Tauri 官方 `create-tauri-app` 模板建立 React + TypeScript + Vite + Rust 工程。目前包含工程质量、桌面基础能力、真实 JM 登录、目录、在线阅读、章节下载与离线阅读协议，以及本地 HTTP fixture 契约。真实 JM 已覆盖登录、目录搜索、漫画详情、在线阅读、章节下载和离线阅读；真实封面尚未接入。真实 JM 登录及 macOS 会话、真实目录搜索人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。
 
 当前结论：
 
@@ -97,7 +97,7 @@ pnpm quality
 当前结果：
 
 - React：46 个测试通过，覆盖桌面侧边栏、移动底部导航与沉浸阅读、真实目录初始引导与封面占位、详情收藏、多章节下载、阅读缩放、HTTP 图片异步重试、离线错误隔离、收藏、阅读预取、缓存清理、阅读进度和 PoC 交互。
-- Rust workspace：163 个测试通过，其中 core 143 个、Tauri 20 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、真实目录/阅读签名与解密、真实图片 CDN 与反分割、GIF/APNG/动画 WebP 旁路、真实 MIME 缓存、目录与阅读 HTTP fixture 契约、schema v8 升级、下载队列与暂停恢复、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
+- Rust workspace：165 个测试通过，其中 core 145 个、Tauri 20 个；包含 ts-rs 导出、真实登录签名与 AES 黄金向量、登录 Cookie 和版本化会话契约、真实目录/阅读签名与解密、真实图片 CDN 与反分割、GIF/APNG/动画 WebP 旁路、真实 MIME 缓存与下载、真实 PNG 下载到离线全链路、目录与阅读 HTTP fixture 契约、schema v9 升级、下载队列与暂停恢复、预取并发、HTTP 协议不回退 mock、路径安全、阅读进度和收藏。
 - 格式、lint、类型检查和 Clippy 全部通过。
 - 按当前要求不配置 GitHub CI，质量检查在本地运行。
 - 测试不访问真实 JM 站点，不依赖账号、Cookie 或真实评论操作。
@@ -154,7 +154,7 @@ pnpm quality
 - 真实空白查询不访问上游；搜索兼容字符串/数字总数、作者单值/数组和数字/字符串 ID，详情保留源章节顺序，空 `series` 回退作品自身单章，缺失作品不生成伪 ID。
 - `JMCOMIC_CATALOG_MODE=mock` 显式选择内存 fixture；`JMCOMIC_CATALOG_BASE_URL` 保留原有 `HttpCatalogTransport` 的 `<基础地址>/search` 与 `<基础地址>/detail` fixture 契约，完整离线开发需同时设置 `JMCOMIC_SESSION_MODE=mock`。
 - 真实目录和 HTTP fixture 均使用一次性 loopback server 测试签名、参数编码、Cookie、字符串 ID、非 200、无效 JSON、响应上限和超时，不访问真实 JM。权威真实协议见 `docs/catalog-protocol.md`。
-- 目录搜索页使用 TanStack Query 调用 `catalog_search`，真实空查询显示搜索引导；详情页调用 `catalog_detail`，真实封面以空 ID 显示“封面待接入”，不调用 mock 图片协议。阅读、下载和真实封面尚未接入，真实目录搜索 macOS 人工验收已通过，漫画详情人眼验收尚未执行。
+- 目录搜索页使用 TanStack Query 调用 `catalog_search`，真实空查询显示搜索引导；详情页调用 `catalog_detail`，真实封面以空 ID 显示“封面待接入”，不调用 mock 图片协议。真实封面尚未接入，真实目录搜索 macOS 人工验收已通过，漫画详情、真实下载与图片人眼验收尚未执行。
 - 本地 fixture server 只用于开发测试，应用不启动独立业务服务。
 
 最小阅读器：
@@ -164,28 +164,28 @@ pnpm quality
 - `JMCOMIC_READER_BASE_URL` 保留 `HttpReaderTransport` fixture，`JMCOMIC_READER_MODE=mock` 显式选择内存 mock。真实协议见 `docs/jm-reader-protocol.md`，本地 fixture 见 `docs/reader-protocol.md`；应用不启动独立后端，真实图片人眼 review 尚未执行。
 - 详情章节进入 `/reader/:chapterId`，页面以竖向图片展示页码，支持空图片、错误重试、返回详情和前后章导航；图片保留稳定宽高，非首屏原生懒加载，恢复进度目标页临时提升为 eager。
 - `reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成计划，React 最多启动两个预取 worker 并以章节代次忽略旧计划；Tauri 对计划内图片在途去重，以全局两个许可限制实际 Transport 并发，预取失败不打断可见阅读。
-- HTTP 模式下 `jmimg` 未命中只返回错误，不回退 mock 或阻塞协议线程；`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，最终失败展示手动重试，离线图片不调用在线加载。
-- `ReaderImageCache` 默认最多 32 张、总计 32 MiB，按 LRU 淘汰并拒绝单张超限图片；`ReaderDiskCache` 使用应用缓存目录的 `reader-images` 和 `reader_image_cache` 索引，默认上限 256 MiB，记录大小、校验值和访问顺序，文件经唯一 `.part` 与原子重命名提交。
-- 在线 `reader-*` 按“内存 → 磁盘 → Transport”读取，异步预取的磁盘操作进入阻塞任务池；读取校验 canonicalize、大小和校验值，损坏、缺文件和路径逃逸会失效并回源，`offline-*` 仍只读受控下载文件。
+- HTTP/JM 模式下 `jmimg` 未命中只返回错误，不回退 mock 或阻塞协议线程；`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，最终失败展示手动重试，离线图片不调用在线加载。
+- `ReaderImageCache` 默认最多 32 张、总计 32 MiB，按 LRU 淘汰并拒绝单张超限图片；`ReaderDiskCache` 使用应用缓存目录的 `reader-images` 和 `reader_image_cache` 索引，默认上限 256 MiB，记录大小、校验值、访问顺序和真实 MIME，文件经唯一 `.part` 与原子重命名提交。
+- 在线 `reader-*` 与真实 `jm-*` 按“内存 → 磁盘 → Transport”读取，异步预取的磁盘操作进入阻塞任务池；读取校验 canonicalize、大小和校验值，损坏、缺文件和路径逃逸会失效并回源，`offline-*` 仍只读受控下载文件。
 - 设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示与清理缓存；清理代次和磁盘操作锁阻止旧 Transport 写回，只删除在线阅读缓存，不影响下载、离线、收藏或阅读进度。
 - 在线与离线阅读共用 Zustand persist 缩放偏好，支持适应宽度、基于 720px mock 页宽的 50%–200% 缩放、25% 步进、100% 重置、横向滚动和 `+`、`-`、`0` 快捷键；缩放不改变缓存键、下载文件或阅读页码。
-- 不同 `reader-*` 图片 ID 由 `jmimg` 返回不同 SVG，验证多页图片不经过 JSON/base64；磁盘格式当前仅接受非空 mock SVG，双指手势、自动滚动、桌面四种阅读模式和真实图片反分割尚未实现。
+- 不同 `reader-*` mock 图片 ID 由 `jmimg` 返回不同 SVG，真实 `jm-*` 返回 PNG、JPEG、WebP 或 GIF，验证多页图片不经过 JSON/base64；真实静态图片反分割与动画旁路已实现，双指手势、自动滚动和桌面四种阅读模式尚未实现。
 
 正式多章节下载队列：
 
-- 共享 `poc.sqlite` 使用 schema v8，包含 `chapter_download_task`、`chapter_download_page`、漫画标题/作者元数据、持久化 `queue_order` 和带真实 `content_type` 的 `reader_image_cache` 索引；v1/v2/v5/v6/v7 可升级且保留既有数据，高版本 schema 拒绝启动，连接设置 5 秒 `busy_timeout`。
-- `DownloadService` 以章节 ID 幂等创建任务，新任务、重试和暂停恢复进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行下载，当前任务完成、暂停、取消或失败后自动推进队列，空章节不能创建任务；桌面 mock 每页延迟 1 秒，便于人工验收进度、暂停和取消。
-- 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用 `.svg.part` 和原子重命名，不向 React 暴露本地路径。
+- 共享 `poc.sqlite` 使用 schema v9，包含 `chapter_download_task`、`chapter_download_page.content_type`、漫画标题/作者元数据、持久化 `queue_order` 和带真实 `content_type` 的 `reader_image_cache` 索引；v1/v2/v5/v6/v7/v8 可升级且保留既有数据，高版本 schema 拒绝启动，连接设置 5 秒 `busy_timeout`。
+- `DownloadService` 以独立 `catalogId` 和章节 ID 创建任务，新任务、重试和暂停恢复进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行下载，当前任务完成、暂停、取消或失败后自动推进队列，空章节不能创建任务；桌面 mock 每页延迟 1 秒，便于人工验收进度、暂停和取消。
+- 页面完成文件位于应用数据目录的 `chapter-downloads/<catalog-id>/<chapter-id>/`，使用真实扩展名和对应 `.part` 临时文件与原子重命名，清单保存真实 MIME，不向 React 暴露本地路径。
 - 支持 queued 直接暂停/取消、running 通过独立标记在页面操作边界暂停/取消，失败、取消或暂停后的显式恢复与重试、完整页断点、缺失文件重下，以及重命名后数据库未提交的对账；重启保留 queued 并恢复调度，paused 保持暂停，仅将 running 中断标记为 failed。页内并发尚未实现。
 - `delete_chapter_download` 对 completed/failed/cancelled/paused 幂等删除，Tauri 与提交、重试和 worker 活动检查互斥；core 校验受控目录后删除章节文件、残留 `.part` 和任务记录，缺文件仍允许索引清理，queued/running 必须先取消。删除后收藏与进度保留，离线入口动态失效。
-- 详情页下载按钮通过 `download_chapter` 连续提交任务，下载页通过 `chapter_downloads` 展示排队位次与进度，并以 `pause_chapter_download`、`resume_chapter_download`、`cancel_chapter_download`、`delete_chapter_download` 和 `chapter-download-progress` 支持暂停恢复、取消、二次确认删除与缓存失效。
+- 详情页下载按钮通过 `download_chapter` 携带 `catalogId` 连续提交任务，下载页通过 `chapter_downloads` 展示排队位次与进度，并以 `pause_chapter_download`、`resume_chapter_download`、`cancel_chapter_download`、`delete_chapter_download` 和 `chapter-download-progress` 支持暂停恢复、取消、二次确认删除与缓存失效；失败重试和暂停恢复同样保留漫画上下文。
 
 本地图库与离线阅读：
 
 - `OfflineService` 只依赖 SQLite 和应用下载目录，不接收 Transport；`/offline` 支持按漫画、作者和章节标题搜索已完成章节。
-- 只有任务完成、全部页面记录完成、页序连续且文件仍位于下载根目录内的章节才会展示；缺页、缺失文件和路径逃逸均不可读。
-- `/offline/:chapterId` 复用竖向阅读器，提供本地图片、页码、空/错误状态和已完成章节间的前后章导航，不调用在线 `reader_chapter`。
-- `jmimg` 的 `offline-*` 分支按清单解析页码并 canonicalize 下载根目录与目标文件，不提供任意路径或任意文件夹扫描。
+- 只有任务完成、全部页面记录完成、页序连续、清单格式受支持且对应扩展名文件仍位于下载根目录内的章节才会展示；缺页、缺失文件、未知 MIME 和路径逃逸均不可读。
+- `/offline/:chapterId` 复用竖向阅读器，提供本地图片、页码、空/错误状态和已完成章节间的前后章导航，不调用在线 `reader_chapter`；真实 PNG 下载到离线全链路具有 core 自动化覆盖。
+- `jmimg` 的 `offline-*` 分支按清单解析页码、真实 MIME 和扩展名，canonicalize 下载根目录与目标文件，不提供任意路径或任意文件夹扫描。
 - v2 旧任务的空漫画元数据以漫画 ID 和未知作者回退；新建或再次提交下载会写入完整标题与作者。
 
 阅读进度与最近阅读：
@@ -216,7 +216,7 @@ pnpm tauri build --debug --bundles app
 - `.app` 可启动并通过 AppleScript 正常退出。
 - `~/Library/Application Support/com.fish.jmcomic.tauri/.window-state.json` 已写入 `main` 窗口的宽度、高度、位置、可见和装饰状态。
 - 最初在 `setup` 中注册 window-state 时只生成空 `{}`；改到 Builder 阶段后状态正常保存。当前以非空真实状态为准。
-- `.app` 启动后已创建并升级 `poc.sqlite`，当前 `PRAGMA user_version` 为 `7`，`chapter_download_task` 包含 `queue_order`，`reader_image_cache` 已创建；应用缓存目录包含独立 `reader-images`。
+- 自动化迁移测试已创建并升级 `poc.sqlite`，当前目标 `PRAGMA user_version` 为 `9`，`chapter_download_task` 包含 `queue_order`，`chapter_download_page` 与 `reader_image_cache` 均包含真实 `content_type`；本轮未启动 `.app` 验证真实数据库升级。
 - macOS 人工 UI 验收已通过：目录与协议图片、延迟下载与取消、正常完成、失败注入后重试、退出重开后的目录和任务恢复。
 - 目录卡片进入详情、返回搜索、两组有序章节、空章节和窄窗口布局已通过 macOS 人工验收。
 - 多页阅读图片、页码、前后章导航、返回详情、空图片和窄窗口阅读布局已通过 macOS 人工验收。

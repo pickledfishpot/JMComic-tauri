@@ -13,6 +13,11 @@ import { errorMessage } from "../../platform/errors";
 import { PageHeader } from "../../shared/ui/PageHeader";
 import { deletableStatuses, statusLabels } from "./status";
 
+type DownloadInput = {
+  chapterId: string;
+  catalogId?: string;
+};
+
 export function DownloadsPage() {
   const queryClient = useQueryClient();
   const {
@@ -26,7 +31,8 @@ export function DownloadsPage() {
   const invalidateTasks = () =>
     queryClient.invalidateQueries({ queryKey: chapterDownloadKeys.snapshot });
   const downloadMutation = useMutation({
-    mutationFn: (chapterId: string) => downloadChapter(chapterId),
+    mutationFn: (input: DownloadInput) =>
+      downloadChapter(input.chapterId, input.catalogId),
     onSuccess: invalidateTasks,
   });
   const cancelMutation = useMutation({
@@ -38,7 +44,8 @@ export function DownloadsPage() {
     onSuccess: invalidateTasks,
   });
   const resumeMutation = useMutation({
-    mutationFn: (chapterId: string) => resumeChapterDownload(chapterId),
+    mutationFn: (input: DownloadInput) =>
+      resumeChapterDownload(input.chapterId, input.catalogId),
     onSuccess: invalidateTasks,
   });
   const [deleteConfirmation, setDeleteConfirmation] = useState<string>();
@@ -122,7 +129,12 @@ export function DownloadsPage() {
                 {task.status === "paused" ? (
                   <button
                     type="button"
-                    onClick={() => resumeMutation.mutate(task.chapterId)}
+                    onClick={() =>
+                      resumeMutation.mutate({
+                        chapterId: task.chapterId,
+                        catalogId: task.catalogId,
+                      })
+                    }
                     disabled={resumeMutation.isPending}
                   >
                     {resumeMutation.isPending ? "恢复中…" : "恢复"}
@@ -131,7 +143,12 @@ export function DownloadsPage() {
                 {task.status === "failed" || task.status === "cancelled" ? (
                   <button
                     type="button"
-                    onClick={() => downloadMutation.mutate(task.chapterId)}
+                    onClick={() =>
+                      downloadMutation.mutate({
+                        chapterId: task.chapterId,
+                        catalogId: task.catalogId,
+                      })
+                    }
                     disabled={downloadMutation.isPending}
                   >
                     {downloadMutation.isPending ? "重试中…" : "重试"}

@@ -4,7 +4,7 @@
 
 本文是真实 JM 在线章节、图片和反分割的权威契约。实现位于 `crates/jmcomic-core/src/reader/jm.rs` 与 `crates/jmcomic-core/src/reader/deslice.rs`，签名和 AES 解密复用[登录与会话协议](auth-protocol.md)中的 `upstream` 模块，目录元数据复用[目录搜索与详情协议](catalog-protocol.md)。
 
-默认 `JmReaderTransport` 已接入真实章节、图片 CDN、反分割、缓存和在线阅读导航；真实图片人眼 review 尚未执行。真实封面和正式下载仍未接入，不能将在线图片 Transport 视为下载链路已完成。
+默认 `JmReaderTransport` 已接入真实章节、图片 CDN、反分割、缓存、在线阅读和正式章节下载；真实下载与图片人眼 review 尚未执行。真实封面尚未接入。下载清单与离线格式见[真实下载与离线阅读](download-offline.md)。
 
 ## 2. 漫画上下文与章节元数据
 
@@ -88,7 +88,7 @@ GIF、APNG 和动画 WebP 原样返回，不经过静态反分割或重编码，
 
 真实 `jm-*` 图片经 `ReaderManager` 的“内存 → 磁盘 → Transport”链路读取，绝不进入旧 PoC mock 图片分支。可见图片首次协议未命中后调用 `load_reader_image`，成功再以本地 `retry` URL 重读缓存；预取仍最多两个 Transport 请求。
 
-共享 SQLite schema v8 为 `reader_image_cache` 增加 `content_type`。旧记录默认 `image/svg+xml`，真实图片重启后恢复实际 MIME。旧 SVG 缓存文件保持 `.svg` 后缀，新格式使用受控 `.img` 文件；大小、校验值、canonicalize、符号链接防护、唯一 `.part` 和原子替换规则不变。
+共享 SQLite schema v9 的 `reader_image_cache` 持久化真实 `content_type`（该字段自 v8 引入）。旧记录默认 `image/svg+xml`，真实图片重启后恢复实际 MIME。旧 SVG 缓存文件保持 `.svg` 后缀，新格式使用受控 `.img` 文件；大小、校验值、canonicalize、符号链接防护、唯一 `.part` 和原子替换规则不变。
 
 清理阅读缓存仍只清理内存、缓存索引和专用目录，不影响下载、收藏和阅读进度。
 

@@ -66,7 +66,7 @@
 
 ### 当前进展
 
-- 独立 core、mock Transport、共享 SQLite schema v8、目录、测试图片和下载状态机已实现。
+- 独立 core、mock Transport、共享 SQLite schema v9、目录、测试图片和下载状态机已实现。
 - ts-rs 类型绑定、`jmimg` 自定义协议、React 目录/图片/下载进度/取消交互已接入。
 - core 已验证重开恢复、原子提交、取消保留 `.part`、schema 拒绝和路径逃逸。
 - macOS `.app` 已启动并创建真实 PoC 数据库；目录图片、下载取消、正常完成、失败重试和重启恢复五项人工 UI 验收均通过。
@@ -112,13 +112,13 @@ React 按钮
 
 - 目录模块已建立异步 `CatalogTransport`，真实 `JmCatalogTransport`、内存 fixture 与 `HttpCatalogTransport` 均可通过同一 `CatalogService` 查询；默认使用真实 JM。
 - `CatalogDetail` 与 `ChapterSummary` 已映射真实 `/album/` 字段，支持数字/字符串 ID 归一化、作者单值/数组、源顺序章节、单话回退、缺失作品和必要字段校验；真实目录搜索 macOS 人工验收已通过，漫画详情人眼验收尚未执行，真实封面和分页尚未接入。
-- `ReaderService` 与 `ReaderTransport` 已建立真实 `JmReaderTransport`、内存 mock 和自定义 HTTP fixture。真实 `/chapter/`、`chapter_view_template`、`/album/` 与图片 CDN 已接入，使用独立 `catalogId` 还原漫画元数据和前后章，页文件按数字稳定排序，静态图片按章节区间和 MD5 反分割，GIF/APNG/动画 WebP 原样返回。真实图片人眼 review 尚未执行，真实封面和正式下载尚未接入。
+- `ReaderService` 与 `ReaderTransport` 已建立真实 `JmReaderTransport`、内存 mock 和自定义 HTTP fixture。真实 `/chapter/`、`chapter_view_template`、`/album/` 与图片 CDN 已接入，使用独立 `catalogId` 还原漫画元数据和前后章，页文件按数字稳定排序，静态图片按章节区间和 MD5 反分割，GIF/APNG/动画 WebP 原样返回。真实下载与图片人眼 review 尚未执行，真实封面尚未接入。
 - 预取计划覆盖当前页、前向 8 页、后向 2 页和页码边界，`ReaderImageCache` 提供 32 张/32 MiB 的 LRU 内存缓存，`ReaderDiskCache` 提供 256 MiB 持久化 LRU、真实 MIME、校验与损坏恢复。Tauri 已限制最多 2 个实际预取请求、隔离过期代次并实现“内存 → 磁盘 → Transport”读取；HTTP/JM 图片未命中由可见组件异步加载后重试，旧 `HttpReaderTransport` fixture 契约保持不变。
 - 本地 HTTP fixture 与真实目录契约均覆盖查询编码、字符串 ID、非 200 响应、无效 JSON、1 MiB 响应上限和超时；真实目录还覆盖 AES 解密、Cookie 域绑定、源顺序章节和单话回退，测试 server 只在测试进程中运行。
 - Tauri 默认使用真实 `JmCatalogTransport`；`JMCOMIC_CATALOG_BASE_URL` 保留本地 HTTP fixture，`JMCOMIC_CATALOG_MODE=mock` 显式选择内存 fixture。目录请求动态只读会话秘密且仅向绑定域名注入 Cookie，多域轮换和业务 401 全局失效处理尚未接入。
 - `SessionTransport` 已改为原生异步端口，`HttpSessionTransport` 实现真实 JM 登录、token/tokenparam 签名、AES-256-ECB 解密、AVS/Cookie 提取和版本化安全存储载荷；默认使用真实 HTTP，`JMCOMIC_SESSION_MODE=mock` 显式启用离线账号，`JMCOMIC_SESSION_BASE_URL` 支持本地 fixture。恢复只读取绑定域名的本地会话，不额外访问上游；真实 JM 登录及 macOS 会话人工验收已通过，多域轮换和业务 401 自愈尚未接入。
-- `DownloadService` 已建立正式多章节下载队列与 schema v8，支持幂等创建、持久化 FIFO、单活动章节自动推进、排队/运行暂停与取消、失败重试和暂停恢复到队尾、完整页断点、原子提交和文件/数据库对账；重启保留 queued 并恢复调度，paused 保持暂停，仅将 running 中断标记为失败。completed/failed/cancelled/paused 支持幂等删除、残留 `.part` 清理、缺文件索引清理和受控目录校验，删除后离线入口动态失效。页内并发和真实图片下载尚未接入。
-- `OfflineService` 不依赖 Transport，只展示清单与文件均完整的章节，支持漫画、作者和章节标题搜索、离线前后章导航及受控文件读取；任意文件夹扫描尚未提供。
+- `DownloadService` 已建立真实多章节下载队列与 schema v9，详情、失败重试和暂停恢复携带独立 `catalogId`，支持幂等创建、持久化 FIFO、单活动章节自动推进、排队/运行暂停与取消、真实图片格式与 MIME、完整页断点、真实扩展名 `.part`、原子提交和文件/数据库对账；重启保留 queued 并恢复调度，paused 保持暂停，仅将 running 中断标记为失败。completed/failed/cancelled/paused 支持幂等删除、残留 `.part` 清理、缺文件索引清理和受控目录校验，删除后离线入口动态失效。页内并发和多域重试尚未接入。
+- `OfflineService` 不依赖 Transport，只展示清单与文件均完整的章节，支持漫画、作者和章节标题搜索、离线前后章导航及受控文件读取；schema v9 下载页按真实扩展名和 MIME 恢复 PNG、JPEG、WebP、GIF，缺文件或格式失效会使离线入口失效。真实下载与图片人眼验收尚未执行，任意文件夹扫描尚未提供。
 - `ReadingService` 已持久化阅读页码、漫画元数据和时间，在线/离线共用章节进度；最近阅读动态计算离线可用性，支持页码校验、重启恢复和失效文件降级。
 - `FavoriteService` 已实现本地收藏、元数据更新、创建时间保留、搜索与取消；离线入口动态指向完整下载章节，分组和云端收藏尚未接入。
 

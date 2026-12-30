@@ -15,8 +15,12 @@ export function getChapterDownloads(): Promise<ChapterDownloadTask[]> {
 
 export function downloadChapter(
   chapterId: string,
+  catalogId?: string,
 ): Promise<ChapterDownloadTask> {
-  return invoke<ChapterDownloadTask>("download_chapter", { chapterId });
+  return invoke<ChapterDownloadTask>("download_chapter", {
+    chapterId,
+    catalogId,
+  });
 }
 
 export function cancelChapterDownload(taskId: string): Promise<void> {
@@ -29,8 +33,12 @@ export function pauseChapterDownload(taskId: string): Promise<void> {
 
 export function resumeChapterDownload(
   chapterId: string,
+  catalogId?: string,
 ): Promise<ChapterDownloadTask> {
-  return invoke<ChapterDownloadTask>("resume_chapter_download", { chapterId });
+  return invoke<ChapterDownloadTask>("resume_chapter_download", {
+    chapterId,
+    catalogId,
+  });
 }
 
 export function deleteChapterDownload(

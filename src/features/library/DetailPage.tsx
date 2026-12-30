@@ -27,7 +27,7 @@ export function DetailPage() {
   });
   const queryClient = useQueryClient();
   const downloadMutation = useMutation({
-    mutationFn: (chapterId: string) => downloadChapter(chapterId),
+    mutationFn: (chapterId: string) => downloadChapter(chapterId, id),
     onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: chapterDownloadKeys.snapshot,

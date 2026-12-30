@@ -3,6 +3,7 @@ mod service;
 
 pub use model::{ChapterDownloadProgress, ChapterDownloadTask};
 pub use service::DownloadService;
+pub(crate) use service::file_extension;
 
 #[cfg(test)]
 mod tests {
@@ -15,10 +16,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        CoreError, DownloadStatus,
+        CoreError, DownloadStatus, ImagePayload,
         favorite::{FavoriteInput, FavoriteService},
+        offline::OfflineService,
         progress::{ReadingProgressInput, ReadingService},
-        reader::MockReaderTransport,
+        reader::{MockReaderTransport, ReaderChapter, ReaderPage, ReaderTransport},
     };
 
     const CHAPTER_ID: &str = "100002-chapter-001";
@@ -50,6 +52,68 @@ mod tests {
         } else {
             path
         }
+    }
+
+    struct RealImageTransport;
+
+    impl ReaderTransport for RealImageTransport {
+        async fn chapter(&self, id: &str) -> Result<ReaderChapter, CoreError> {
+            Ok(ReaderChapter {
+                id: id.to_owned(),
+                catalog_id: "100002".into(),
+                catalog_title: "Real image catalog".into(),
+                author: "Fixture author".into(),
+                title: "Real image chapter".into(),
+                pages: vec![ReaderPage {
+                    id: format!("{id}-page-001"),
+                    image_id: format!("jm-{id}-220980-00001.png"),
+                }],
+                previous_chapter: None,
+                next_chapter: None,
+            })
+        }
+
+        async fn image(&self, _id: &str) -> Result<ImagePayload, CoreError> {
+            Ok(ImagePayload {
+                bytes: vec![1, 2, 3],
+                content_type: "image/png".into(),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn real_png_download_is_available_offline_with_content_type() {
+        let temp = TempDir::new().unwrap();
+        let service = DownloadService::new(
+            temp.path().join("poc.sqlite"),
+            temp.path().join("downloads"),
+            RealImageTransport,
+        );
+        let (_, should_start) = service
+            .create_or_retry_with_catalog("220980", Some("100002"))
+            .await
+            .unwrap();
+        assert!(should_start);
+        service.download("220980", || false, |_| {}).await.unwrap();
+
+        let final_path = temp.path().join("downloads/100002/220980/0001.png");
+        assert!(final_path.exists());
+        assert!(
+            !temp
+                .path()
+                .join("downloads/100002/220980/0001.svg")
+                .exists()
+        );
+
+        let offline = OfflineService::new(
+            temp.path().join("poc.sqlite"),
+            temp.path().join("downloads"),
+        );
+        assert_eq!(offline.search("").unwrap().total, 1);
+        let chapter = offline.chapter("220980").unwrap();
+        let image = offline.image(&chapter.pages[0].image_id).unwrap();
+        assert_eq!(image.content_type, "image/png");
+        assert_eq!(image.bytes, vec![1, 2, 3]);
     }
 
     #[tokio::test]

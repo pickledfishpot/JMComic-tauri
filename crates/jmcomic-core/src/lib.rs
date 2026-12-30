@@ -203,15 +203,15 @@ mod tests {
         let temp = TempDir::new().unwrap();
         let path = database_path(&temp);
         let connection = rusqlite::Connection::open(&path).unwrap();
-        connection.pragma_update(None, "user_version", 9).unwrap();
+        connection.pragma_update(None, "user_version", 10).unwrap();
         drop(connection);
 
         let error = match PocCore::open_mock(&path) {
-            Ok(_) => panic!("schema v9 must be rejected"),
+            Ok(_) => panic!("schema v10 must be rejected"),
             Err(error) => error,
         };
 
-        assert!(matches!(error, CoreError::UnsupportedSchema(9)));
+        assert!(matches!(error, CoreError::UnsupportedSchema(10)));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use rusqlite::Connection;
 use crate::{
     CoreError, ImagePayload,
     catalog::ChapterSummary,
+    download::file_extension,
     reader::{ReaderChapter, ReaderPage},
     storage::open_database,
 };
@@ -93,19 +94,17 @@ impl OfflineService {
             .into_iter()
             .find(|record| record.chapter_id == chapter_id)
             .ok_or_else(|| CoreError::UnknownResource(format!("offline chapter {chapter_id}")))?;
-        if !record
+        let page = record
             .pages
             .iter()
-            .any(|page| page.page_index == page_index)
-        {
-            return Err(CoreError::UnknownResource(format!("offline image {id}")));
-        }
+            .find(|page| page.page_index == page_index)
+            .ok_or_else(|| CoreError::UnknownResource(format!("offline image {id}")))?;
         let path = self
-            .managed_path(&record, page_index)
+            .managed_path(&record, page_index, &page.content_type)
             .ok_or_else(|| CoreError::UnknownResource(format!("offline image {id}")))?;
         Ok(ImagePayload {
             bytes: fs::read(path)?,
-            content_type: "image/svg+xml".into(),
+            content_type: page.content_type.clone(),
         })
     }
 
@@ -156,7 +155,9 @@ impl OfflineService {
             let complete = usize::try_from(record.page_count).ok() == Some(record.pages.len())
                 && record.pages.iter().enumerate().all(|(index, page)| {
                     usize::try_from(page.page_index).ok() == Some(index + 1)
-                        && self.managed_path(&record, page.page_index).is_some()
+                        && self
+                            .managed_path(&record, page.page_index, &page.content_type)
+                            .is_some()
                 });
             if complete {
                 available.push(record);
@@ -165,12 +166,18 @@ impl OfflineService {
         Ok(available)
     }
 
-    fn managed_path(&self, record: &OfflineRecord, page_index: u32) -> Option<PathBuf> {
+    fn managed_path(
+        &self,
+        record: &OfflineRecord,
+        page_index: u32,
+        content_type: &str,
+    ) -> Option<PathBuf> {
+        let extension = file_extension(content_type)?;
         let root = self.download_dir.canonicalize().ok()?;
         let path = root
             .join(&record.catalog_id)
             .join(&record.chapter_id)
-            .join(format!("{page_index:04}.svg"))
+            .join(format!("{page_index:04}.{extension}"))
             .canonicalize()
             .ok()?;
         if path.starts_with(&root) && path.is_file() {
@@ -196,6 +203,7 @@ struct OfflineRecord {
 struct OfflinePageRecord {
     page_id: String,
     page_index: u32,
+    content_type: String,
 }
 
 impl From<OfflineRecord> for OfflineChapterSummary {
@@ -249,7 +257,7 @@ fn completed_pages(
     chapter_id: &str,
 ) -> Result<Vec<OfflinePageRecord>, CoreError> {
     let mut statement = connection.prepare(
-        "SELECT page_id, page_index FROM chapter_download_page
+        "SELECT page_id, page_index, content_type FROM chapter_download_page
          WHERE task_id = ?1 AND status = 'completed' ORDER BY page_index",
     )?;
     let pages = statement
@@ -257,6 +265,7 @@ fn completed_pages(
             Ok(OfflinePageRecord {
                 page_id: row.get(0)?,
                 page_index: row.get(1)?,
+                content_type: row.get(2)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;

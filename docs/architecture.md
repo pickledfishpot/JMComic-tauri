@@ -161,9 +161,9 @@ React → src-tauri → jmcomic-core
 
 当前 `ReaderService` 通过独立 `ReaderTransport` 返回有序 `ReaderPage` 和前后章摘要，默认 `JmReaderTransport` 接入真实 `/album/`、`/chapter/` 和 `chapter_view_template`，详情、历史与前后章使用独立 `catalogId` 查询参数传递漫画上下文。真实图片 ID 包含章节、scramble_id 和页文件名，经 CDN 读取后在 Rust core 反分割；`JMCOMIC_READER_BASE_URL` 保留 `HttpReaderTransport` fixture，`JMCOMIC_READER_MODE=mock` 显式选择内存 mock。权威真实契约见[真实 JM 阅读与图片协议](jm-reader-protocol.md)，本地 fixture 见[阅读 HTTP 契约](reader-protocol.md)。`reader_prefetch_plan` 按当前页、前向 8 页、后向 2 页生成有序计划；React 使用章节代次忽略过期计划，Tauri 校验计划内图片、对同一图片在途去重，并以全局两个许可限制实际 Transport 并发，跨代次也不会突破上限。
 
-当前 `ReaderImageCache` 默认最多保存 32 张且总字节不超过 32 MiB，按 LRU 淘汰，单张超限不缓存。`ReaderDiskCache` 使用应用缓存目录中的独立 `reader-images` 和 schema v8 的 `reader_image_cache` 索引，默认上限 256 MiB，记录字节数、校验值、访问顺序和真实 `content_type`；旧 SVG 默认 MIME 不变，真实格式使用受控 `.img` 文件。文件经唯一 `.part` 写入和原子重命名提交，重启后按 LRU 复用。读取校验 canonicalize 根目录、文件大小和校验值，损坏、缺文件或路径逃逸会使对应缓存失效并回源。磁盘格式接受非空 mock SVG、JPEG、PNG、WebP 和 GIF。
+当前 `ReaderImageCache` 默认最多保存 32 张且总字节不超过 32 MiB，按 LRU 淘汰，单张超限不缓存。`ReaderDiskCache` 使用应用缓存目录中的独立 `reader-images` 和 schema v9 的 `reader_image_cache` 索引，默认上限 256 MiB，记录字节数、校验值、访问顺序和真实 `content_type`；旧 SVG 默认 MIME 不变，真实格式使用受控 `.img` 文件。文件经唯一 `.part` 写入和原子重命名提交，重启后按 LRU 复用。读取校验 canonicalize 根目录、文件大小和校验值，损坏、缺文件或路径逃逸会使对应缓存失效并回源。磁盘格式接受非空 mock SVG、JPEG、PNG、WebP 和 GIF。
 
-在线 `reader-*` 与真实 `jm-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP/JM 模式下 `jmimg` 缓存未命中不会回退 mock 或阻塞协议线程，`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，离线图片不调用在线加载。真实封面与正式下载尚未接入。
+在线 `reader-*` 与真实 `jm-*` 按“内存 → 磁盘 → Transport”读取，预取的磁盘操作进入阻塞任务池，直接 `jmimg` 读取与预取共享缓存；`offline-*` 仍只读取受控下载文件。设置页通过 `reader_cache_usage` 和 `clear_reader_cache` 展示并清理缓存。清理使用缓存代次和磁盘操作锁，旧 Transport 结束后不能重新写入；只删除阅读缓存，不影响下载、离线、收藏或进度。页面保留原生懒加载和稳定宽高，恢复进度目标页临时提升为 eager。在线与离线阅读共用 Zustand persist 保存的缩放偏好：适应宽度或基于当前 720px mock 页宽的 50%–200% 页面宽度，支持 25% 步进、100% 重置、横向滚动及 `+`、`-`、`0` 快捷键；缩放不改变 Rust 缓存键、下载文件或页码进度。双指手势、自动滚动和桌面四种阅读模式尚未接入。HTTP/JM 模式下 `jmimg` 缓存未命中不会回退 mock 或阻塞协议线程，`ReaderImage` 调用 `load_reader_image` 填充缓存后以本地 `retry` URL 重试，离线图片不调用在线加载。真实封面尚未接入。
 
 当前 `ReadingService` 按章节幂等保存页码、漫画元数据和 Unix 毫秒时间戳，在线与离线共用进度。React 使用 IntersectionObserver 选择最前可见页，250ms 防抖写入，恢复时只定位一次并等待目标图片 load，定位前暂停覆盖旧进度，离开章节时补写；保存失败不打断阅读。最近阅读最多返回 20 条，并重新校验离线文件完整性决定续读路由。
 
@@ -192,7 +192,7 @@ queued → running → completed
 - 网络错误、上游错误和用户取消不得混为同一状态。
 - 进度事件只负责通知，持久化状态才是恢复依据。
 
-当前正式下载以章节 ID 幂等创建任务，schema v8 持久化队列顺序、章节与页面状态。多个章节按 `queue_order` 排队，新任务、显式重试和暂停恢复进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行，当前任务完成、暂停、取消或失败后自动取下一个 queued 任务，完成页为断点单位。`.svg.part` 在暂停或取消时保留，最终文件通过原子重命名提交。排队任务可直接暂停或取消，运行任务通过独立暂停/取消标记在页面操作边界停止，paused 不会被 worker 选取。启动时保留 queued 并自动恢复调度，paused 保持暂停，仅将中断的 running 记录标记为 failed 以便显式重试；恢复与重试会对账完成文件、缺失文件和重命名后未提交数据库的页面。页内并发和真实图片格式尚未接入，PoC 下载继续独立保留。
+当前正式下载以独立 `catalogId` 和章节 ID 创建任务，schema v9 持久化队列顺序、章节、页面状态与真实 `content_type`。多个章节按 `queue_order` 排队，新任务、显式重试和暂停恢复进入队尾；Tauri 保持唯一调度 worker 和一个活动章节任务，页内串行，当前任务完成、暂停、取消或失败后自动取下一个 queued 任务，格式确定的完整页为断点单位。真实 `.<扩展名>.part` 在暂停或取消时保留，最终文件通过原子重命名提交并记录 MIME。排队任务可直接暂停或取消，运行任务通过独立暂停/取消标记在页面操作边界停止，paused 不会被 worker 选取。启动时保留 queued 并自动恢复调度，paused 保持暂停，仅将中断的 running 记录标记为 failed 以便显式重试；恢复与重试会对账完成文件、缺失文件和重命名后未提交数据库的页面。真实 PNG、JPEG、WebP、GIF 和离线 MIME 已接入，页内并发和多域重试尚未接入，PoC 下载继续独立保留。
 
 非活动任务（completed/failed/cancelled/paused）可通过 `delete_chapter_download` 幂等删除；重复删除不报错，queued/running 必须先取消。Tauri 将删除与提交、重试及 worker 活动任务检查互斥，core 校验漫画、章节 ID 和 canonicalize 下载根目录后删除章节目录、残留 `.part` 和数据库记录，缺文件不阻止索引清理。删除不修改收藏或阅读进度，本地图库、收藏离线入口和最近阅读离线可用性随任务与文件消失而动态失效。
 

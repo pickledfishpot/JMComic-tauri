@@ -437,10 +437,12 @@ describe("desktop application", () => {
     expect(mockedDownloadChapter).toHaveBeenNthCalledWith(
       1,
       "100002-chapter-001",
+      "100002",
     );
     expect(mockedDownloadChapter).toHaveBeenNthCalledWith(
       2,
       "100002-chapter-002",
+      "100002",
     );
   });
 
@@ -511,6 +513,7 @@ describe("desktop application", () => {
     await user.click(screen.getByRole("button", { name: "恢复" }));
     expect(mockedResumeChapterDownload).toHaveBeenCalledWith(
       "100002-chapter-002",
+      "100002",
     );
     expect(screen.getByRole("button", { name: "删除" })).toBeInTheDocument();
   });
@@ -541,7 +544,10 @@ describe("desktop application", () => {
     );
 
     await user.click(screen.getByRole("button", { name: "重试" }));
-    expect(mockedDownloadChapter).toHaveBeenCalledWith("100002-chapter-002");
+    expect(mockedDownloadChapter).toHaveBeenCalledWith(
+      "100002-chapter-002",
+      "100002",
+    );
   });
 
   it("isolates the developer PoC in its own route", async () => {

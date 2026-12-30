@@ -4,7 +4,7 @@ use rusqlite::Connection;
 
 use crate::CoreError;
 
-const SCHEMA_VERSION: u32 = 8;
+const SCHEMA_VERSION: u32 = 9;
 
 pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
     if let Some(parent) = path.parent() {
@@ -51,6 +51,7 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
                page_index INTEGER NOT NULL,
                image_id TEXT NOT NULL,
                status TEXT NOT NULL,
+               content_type TEXT NOT NULL DEFAULT 'image/svg+xml',
                PRIMARY KEY (task_id, page_id),
                FOREIGN KEY (task_id) REFERENCES chapter_download_task(task_id) ON DELETE CASCADE
              );
@@ -97,6 +98,12 @@ pub(crate) fn open_database(path: &Path) -> Result<Connection, CoreError> {
         if version == 7 {
             transaction.execute_batch(
                 "ALTER TABLE reader_image_cache
+                   ADD COLUMN content_type TEXT NOT NULL DEFAULT 'image/svg+xml';",
+            )?;
+        }
+        if version == 8 {
+            transaction.execute_batch(
+                "ALTER TABLE chapter_download_page
                    ADD COLUMN content_type TEXT NOT NULL DEFAULT 'image/svg+xml';",
             )?;
         }
@@ -315,6 +322,44 @@ mod tests {
         let content_type: String = connection
             .query_row(
                 "SELECT content_type FROM reader_image_cache WHERE image_id = 'reader-a'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(content_type, "image/svg+xml");
+    }
+
+    #[test]
+    fn schema_v8_preserves_download_pages_and_adds_content_type() {
+        let temp = TempDir::new().unwrap();
+        let path = temp.path().join("poc.sqlite");
+        let connection = Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "CREATE TABLE chapter_download_page (
+                   task_id TEXT NOT NULL,
+                   page_id TEXT NOT NULL,
+                   page_index INTEGER NOT NULL,
+                   image_id TEXT NOT NULL,
+                   status TEXT NOT NULL,
+                   PRIMARY KEY (task_id, page_id)
+                 );
+                 INSERT INTO chapter_download_page VALUES (
+                   'chapter-a', 'chapter-a-page-001', 1, 'reader-a', 'completed'
+                 );
+                 PRAGMA user_version = 8;",
+            )
+            .unwrap();
+        drop(connection);
+
+        let connection = open_database(&path).unwrap();
+        let version: u32 = connection
+            .query_row("PRAGMA user_version", [], |row| row.get(0))
+            .unwrap();
+        let content_type: String = connection
+            .query_row(
+                "SELECT content_type FROM chapter_download_page WHERE task_id = 'chapter-a'",
                 [],
                 |row| row.get(0),
             )

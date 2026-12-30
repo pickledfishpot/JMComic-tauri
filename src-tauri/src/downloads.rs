@@ -41,10 +41,13 @@ impl DownloadManager {
         &self,
         app: AppHandle,
         chapter_id: String,
+        catalog_id: Option<String>,
     ) -> Result<ChapterDownloadTask, CommandError> {
         let (task, should_start) = {
             let _submission = self.submission.lock().await;
-            self.service.create_or_retry(&chapter_id).await?
+            self.service
+                .create_or_retry_with_catalog(&chapter_id, catalog_id.as_deref())
+                .await?
         };
         if should_start {
             self.ensure_worker(app).await;
@@ -210,10 +213,11 @@ pub fn chapter_downloads(
 #[tauri::command]
 pub async fn download_chapter(
     chapter_id: String,
+    catalog_id: Option<String>,
     app: AppHandle,
     state: State<'_, DownloadManager>,
 ) -> Result<ChapterDownloadTask, CommandError> {
-    state.start(app, chapter_id).await
+    state.start(app, chapter_id, catalog_id).await
 }
 
 #[tauri::command]
@@ -237,10 +241,11 @@ pub async fn pause_chapter_download(
 #[tauri::command]
 pub async fn resume_chapter_download(
     chapter_id: String,
+    catalog_id: Option<String>,
     app: AppHandle,
     state: State<'_, DownloadManager>,
 ) -> Result<ChapterDownloadTask, CommandError> {
-    state.start(app, chapter_id).await
+    state.start(app, chapter_id, catalog_id).await
 }
 
 #[tauri::command]

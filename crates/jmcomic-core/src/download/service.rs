@@ -150,11 +150,22 @@ impl<T: ReaderTransport> DownloadService<T> {
         &self,
         chapter_id: &str,
     ) -> Result<(ChapterDownloadTask, bool), CoreError> {
+        self.create_or_retry_with_catalog(chapter_id, None).await
+    }
+
+    pub async fn create_or_retry_with_catalog(
+        &self,
+        chapter_id: &str,
+        catalog_id: Option<&str>,
+    ) -> Result<(ChapterDownloadTask, bool), CoreError> {
         let chapter_id = chapter_id.trim();
         if chapter_id.is_empty() {
             return Err(CoreError::InvalidInput("章节 ID 不能为空".into()));
         }
-        let chapter = self.transport.chapter(chapter_id).await?;
+        let chapter = self
+            .transport
+            .chapter_with_catalog(chapter_id, catalog_id)
+            .await?;
         validate_chapter(&chapter)?;
         let should_start = self.save_or_retry(&chapter)?;
         Ok((self.task(chapter_id)?, should_start))
@@ -212,8 +223,10 @@ impl<T: ReaderTransport> DownloadService<T> {
         self.emit(task_id, None, progress)?;
 
         for page in pages {
-            let final_path = self.page_path(&task, page.page_index);
-            if final_path.exists() {
+            let final_path = self
+                .page_path(&task, page.page_index, &page.content_type)
+                .ok();
+            if final_path.as_ref().is_some_and(|path| path.exists()) {
                 self.mark_page_completed(task_id, &page.page_id)?;
                 self.emit(task_id, Some(&page.page_id), progress)?;
                 continue;
@@ -227,9 +240,9 @@ impl<T: ReaderTransport> DownloadService<T> {
 
             self.set_page_status(task_id, &page.page_id, DownloadStatus::Running)?;
             let image = self.transport.image(&page.image_id).await?;
-            if image.bytes.is_empty() || image.content_type != "image/svg+xml" {
+            if image.bytes.is_empty() || file_extension(&image.content_type).is_none() {
                 return Err(CoreError::InvalidData(
-                    "下载图片必须是有效的 mock SVG".into(),
+                    "下载图片格式不受支持或内容为空".into(),
                 ));
             }
             if should_cancel() {
@@ -239,11 +252,17 @@ impl<T: ReaderTransport> DownloadService<T> {
                 return Err(CoreError::Paused);
             }
 
+            let final_path = self.page_path(&task, page.page_index, &image.content_type)?;
+            self.set_page_content_type(task_id, &page.page_id, &image.content_type)?;
             let parent = final_path
                 .parent()
                 .ok_or_else(|| CoreError::InvalidData("下载文件路径无效".into()))?;
             tokio::fs::create_dir_all(parent).await?;
-            let part_path = final_path.with_extension("svg.part");
+            let part_path = final_path.with_extension(format!(
+                "{}.part",
+                file_extension(&image.content_type)
+                    .ok_or_else(|| CoreError::InvalidData("下载图片格式不受支持".into()))?
+            ));
             tokio::fs::write(&part_path, image.bytes).await?;
             if should_cancel() {
                 return Err(CoreError::Cancelled);
@@ -291,8 +310,8 @@ impl<T: ReaderTransport> DownloadService<T> {
                 for (index, page) in chapter.pages.iter().enumerate() {
                     transaction.execute(
                         "INSERT INTO chapter_download_page (
-                           task_id, page_id, page_index, image_id, status
-                         ) VALUES (?1, ?2, ?3, ?4, 'queued')",
+                           task_id, page_id, page_index, image_id, status, content_type
+                         ) VALUES (?1, ?2, ?3, ?4, 'queued', '')",
                         params![chapter.id, page.id, index as u32 + 1, page.image_id],
                     )?;
                 }
@@ -316,7 +335,11 @@ impl<T: ReaderTransport> DownloadService<T> {
                     DownloadStatus::Completed => self
                         .pages_from_connection(&transaction, &chapter.id)?
                         .iter()
-                        .any(|page| !self.page_path(&task, page.page_index).exists()),
+                        .any(|page| {
+                            !self
+                                .page_path(&task, page.page_index, &page.content_type)
+                                .is_ok_and(|path| path.exists())
+                        }),
                     DownloadStatus::Failed | DownloadStatus::Cancelled | DownloadStatus::Paused => {
                         true
                     }
@@ -324,8 +347,8 @@ impl<T: ReaderTransport> DownloadService<T> {
                 };
                 if should_start {
                     for page in self.pages_from_connection(&transaction, &chapter.id)? {
-                        let final_path = self.page_path(&task, page.page_index);
-                        let next_status = if final_path.exists() {
+                        let final_path = self.page_path(&task, page.page_index, &page.content_type);
+                        let next_status = if final_path.is_ok_and(|path| path.exists()) {
                             DownloadStatus::Completed
                         } else {
                             DownloadStatus::Queued
@@ -411,6 +434,21 @@ impl<T: ReaderTransport> DownloadService<T> {
         Ok(())
     }
 
+    fn set_page_content_type(
+        &self,
+        task_id: &str,
+        page_id: &str,
+        content_type: &str,
+    ) -> Result<(), CoreError> {
+        let connection = self.connection()?;
+        connection.execute(
+            "UPDATE chapter_download_page SET content_type = ?3
+             WHERE task_id = ?1 AND page_id = ?2",
+            params![task_id, page_id, content_type],
+        )?;
+        Ok(())
+    }
+
     fn mark_page_completed(&self, task_id: &str, page_id: &str) -> Result<(), CoreError> {
         let connection = self.connection()?;
         connection.execute(
@@ -467,7 +505,7 @@ impl<T: ReaderTransport> DownloadService<T> {
         task_id: &str,
     ) -> Result<Vec<PageRecord>, CoreError> {
         let mut statement = connection.prepare(
-            "SELECT page_id, page_index, image_id FROM chapter_download_page
+            "SELECT page_id, page_index, image_id, content_type FROM chapter_download_page
              WHERE task_id = ?1 ORDER BY page_index",
         )?;
         let pages = statement
@@ -476,6 +514,7 @@ impl<T: ReaderTransport> DownloadService<T> {
                     page_id: row.get(0)?,
                     page_index: row.get(1)?,
                     image_id: row.get(2)?,
+                    content_type: row.get(3)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -508,8 +547,17 @@ impl<T: ReaderTransport> DownloadService<T> {
             .join(&task.chapter_id)
     }
 
-    fn page_path(&self, task: &ChapterDownloadTask, page_index: u32) -> PathBuf {
-        self.chapter_path(task).join(format!("{page_index:04}.svg"))
+    fn page_path(
+        &self,
+        task: &ChapterDownloadTask,
+        page_index: u32,
+        content_type: &str,
+    ) -> Result<PathBuf, CoreError> {
+        let extension = file_extension(content_type)
+            .ok_or_else(|| CoreError::InvalidData("下载页 Content-Type 尚未确定".into()))?;
+        Ok(self
+            .chapter_path(task)
+            .join(format!("{page_index:04}.{extension}")))
     }
 
     fn connection(&self) -> Result<Connection, CoreError> {
@@ -522,6 +570,7 @@ struct PageRecord {
     page_id: String,
     page_index: u32,
     image_id: String,
+    content_type: String,
 }
 
 fn validate_chapter(chapter: &ReaderChapter) -> Result<(), CoreError> {
@@ -537,11 +586,23 @@ fn validate_chapter(chapter: &ReaderChapter) -> Result<(), CoreError> {
     Ok(())
 }
 
+pub(crate) fn file_extension(content_type: &str) -> Option<&'static str> {
+    match content_type {
+        "image/svg+xml" => Some("svg"),
+        "image/png" => Some("png"),
+        "image/jpeg" | "image/jpg" => Some("jpg"),
+        "image/webp" => Some("webp"),
+        "image/gif" => Some("gif"),
+        _ => None,
+    }
+}
+
 fn validate_component(value: &str) -> Result<(), CoreError> {
     if value.is_empty()
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        || matches!(value, "." | "..")
+        || !value.bytes().all(|byte| {
+            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'-' | b'.')
+        })
     {
         return Err(CoreError::InvalidId(value.to_owned()));
     }
